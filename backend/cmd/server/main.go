@@ -13,6 +13,7 @@ import (
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/config"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/db"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/server"
+	"github.com/alinekoeerad/personal-tech-hub/backend/internal/storage"
 )
 
 func main() {
@@ -39,7 +40,13 @@ func main() {
 		os.Exit(1)
 	}
 
-	srv := server.New(cfg, pool, logger)
+	storageClient, err := storage.New(ctx, cfg, logger)
+	if err != nil {
+		logger.Error("s3_connect_failed", "error", err)
+		os.Exit(1)
+	}
+
+	srv := server.New(cfg, pool, storageClient, logger)
 	httpServer := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           srv.Handler(),

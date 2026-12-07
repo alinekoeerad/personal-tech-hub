@@ -20,7 +20,7 @@ import { apiFetch, AuthUser } from "@/lib/api";
 const navItems = [
   { label: "Overview", href: "/admin", icon: LayoutDashboard, active: true },
   { label: "Services", href: "/admin", icon: Server, active: false },
-  { label: "File Server", href: "/admin", icon: FolderOpen, active: false },
+  { label: "File Server", href: "/admin/files", icon: FolderOpen, active: false },
   { label: "Users & Pass", href: "/admin/users", icon: Users, active: false },
   { label: "Monitoring", href: "/admin", icon: Activity, active: false },
   { label: "Audit Logs", href: "/admin", icon: ScrollText, active: false },

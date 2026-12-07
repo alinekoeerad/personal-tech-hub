@@ -12,14 +12,17 @@ import (
 
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/auth"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/config"
+	"github.com/alinekoeerad/personal-tech-hub/backend/internal/files"
+	"github.com/alinekoeerad/personal-tech-hub/backend/internal/storage"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/users"
 )
 
-// Server wraps HTTP routing, metrics, database pool, and runtime configuration.
+// Server wraps HTTP routing, metrics, database pool, storage, and runtime configuration.
 type Server struct {
 	cfg          config.Config
 	logger       *slog.Logger
 	pool         *pgxpool.Pool
+	storage      *storage.Client
 	mux          *http.ServeMux
 	startedAt    time.Time
 	requestCount atomic.Uint64
@@ -33,12 +36,13 @@ type healthResponse struct {
 	Timestamp string `json:"timestamp"`
 }
 
-// New constructs a configured HTTP server with Sprint 1 auth and user provisioning endpoints.
-func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) *Server {
+// New constructs a configured HTTP server with Sprint 1 and Sprint 2 endpoints.
+func New(cfg config.Config, pool *pgxpool.Pool, storageClient *storage.Client, logger *slog.Logger) *Server {
 	s := &Server{
 		cfg:       cfg,
 		logger:    logger,
 		pool:      pool,
+		storage:   storageClient,
 		mux:       http.NewServeMux(),
 		startedAt: time.Now().UTC(),
 	}
@@ -71,6 +75,16 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/v1/admin/users", authHandler.RequireAdmin(usersHandler.HandleCreate))
 	s.mux.HandleFunc("PATCH /api/v1/admin/users/{id}", authHandler.RequireAdmin(usersHandler.HandleUpdate))
 	s.mux.HandleFunc("POST /api/v1/admin/users/{id}/revoke-sessions", authHandler.RequireAdmin(usersHandler.HandleRevokeSessions))
+
+	filesHandler := files.NewHandler(s.pool, s.storage, s.logger)
+	s.mux.HandleFunc("GET /api/v1/admin/files", authHandler.RequireAdmin(filesHandler.HandleAdminList))
+	s.mux.HandleFunc("POST /api/v1/admin/files/upload", authHandler.RequireAdmin(filesHandler.HandleAdminUpload))
+	s.mux.HandleFunc("DELETE /api/v1/admin/files/{id}", authHandler.RequireAdmin(filesHandler.HandleAdminDelete))
+	s.mux.HandleFunc("POST /api/v1/admin/files/{id}/acl", authHandler.RequireAdmin(filesHandler.HandleAdminGrantACL))
+	s.mux.HandleFunc("DELETE /api/v1/admin/files/{id}/acl/{userId}", authHandler.RequireAdmin(filesHandler.HandleAdminRevokeACL))
+
+	s.mux.HandleFunc("GET /api/v1/files", authHandler.RequireAuth(filesHandler.HandleUserList))
+	s.mux.HandleFunc("GET /api/v1/files/{id}/download", authHandler.RequireAuth(filesHandler.HandleDownload))
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
@@ -80,7 +94,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	payload := healthResponse{
 		Status:    "ok",
 		Service:   "personal-tech-hub-core",
-		Version:   "0.2.0-sprint1",
+		Version:   "0.3.0-sprint2",
 		Env:       s.cfg.AppEnv,
 		Timestamp: time.Now().UTC().Format(time.RFC3339),
 	}

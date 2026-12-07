@@ -15,6 +15,11 @@ type Config struct {
 	SessionTTLHours      int
 	InitialAdminEmail    string
 	InitialAdminPassword string
+	S3Endpoint           string
+	S3AccessKey          string
+	S3SecretKey          string
+	S3Bucket             string
+	S3UseSSL             bool
 }
 
 // Load reads configuration from environment variables with safe local defaults.
@@ -33,6 +38,11 @@ func Load() Config {
 		SessionTTLHours:      ttlHours,
 		InitialAdminEmail:    getEnv("INITIAL_ADMIN_EMAIL", "admin@localhost"),
 		InitialAdminPassword: getEnv("INITIAL_ADMIN_PASSWORD", "Admin1234!ChangeMe"),
+		S3Endpoint:           getEnv("S3_ENDPOINT", "minio:9000"),
+		S3AccessKey:          getEnv("S3_ACCESS_KEY", "pth_minio_admin"),
+		S3SecretKey:          getEnv("S3_SECRET_KEY", "change_me_minio_password"),
+		S3Bucket:             getEnv("S3_BUCKET", "pth-files"),
+		S3UseSSL:             getEnv("S3_USE_SSL", "false") == "true",
 	}
 }
 
