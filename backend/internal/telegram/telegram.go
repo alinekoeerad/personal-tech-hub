@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -38,35 +39,83 @@ func NewBot(pool *pgxpool.Pool, mon *monitoring.Service, cfg config.Config, logg
 	}
 }
 
-// FormatHealthReport formats a concise server health summary for Telegram.
+func progressBar(pct float64) string {
+	if pct < 0 {
+		pct = 0
+	}
+	if pct > 100 {
+		pct = 100
+	}
+	filled := int(pct/10 + 0.5)
+	if filled > 10 {
+		filled = 10
+	}
+	return strings.Repeat("▓", filled) + strings.Repeat("░", 10-filled)
+}
+
+func overallStatusEmoji(snap monitoring.Snapshot) string {
+	if snap.CPUPercent >= 90 || snap.RAMPercent >= 90 || snap.DiskPercent >= 92 {
+		return "🔴"
+	}
+	if snap.CPUPercent >= 75 || snap.RAMPercent >= 80 || snap.DiskPercent >= 85 {
+		return "🟡"
+	}
+	return "🟢"
+}
+
+// FormatHealthReport formats a clean, emoji-rich HTML server health summary for Telegram.
 func FormatHealthReport(snap monitoring.Snapshot) string {
+	status := overallStatusEmoji(snap)
+	ts := strings.TrimSuffix(strings.ReplaceAll(snap.CollectedAt, "T", " "), "Z")
 	return fmt.Sprintf(
-		"Personal Tech Hub — Health Report\n"+
-			"CPU: %.1f%%\n"+
-			"RAM: %.1f%% (%.2f / %.2f GB)\n"+
-			"Disk: %.1f%%\n"+
-			"Containers: %d / %d running\n"+
-			"Uptime: %.1f h\n"+
-			"Time (UTC): %s",
-		snap.CPUPercent,
-		snap.RAMPercent, snap.RAMUsedGB, snap.RAMTotalGB,
-		snap.DiskPercent,
+		"%s <b>Personal Tech Hub — Health Report</b>\n"+
+			"━━━━━━━━━━━━━━━━━━━━\n"+
+			"⚡ <b>CPU:</b>   <code>%5.1f%%</code>  <code>%s</code>\n"+
+			"🧠 <b>RAM:</b>   <code>%5.1f%%</code>  <code>%s</code>\n"+
+			"        └ <code>%.2f / %.2f GB</code>\n"+
+			"💾 <b>Disk:</b>  <code>%5.1f%%</code>  <code>%s</code>\n"+
+			"🐳 <b>Containers:</b> <code>%d / %d running</code>\n"+
+			"⏱ <b>Uptime:</b>     <code>%.1f h</code>\n"+
+			"━━━━━━━━━━━━━━━━━━━━\n"+
+			"🕒 <i>%s UTC</i>",
+		status,
+		snap.CPUPercent, progressBar(snap.CPUPercent),
+		snap.RAMPercent, progressBar(snap.RAMPercent),
+		snap.RAMUsedGB, snap.RAMTotalGB,
+		snap.DiskPercent, progressBar(snap.DiskPercent),
 		snap.RunningContainers, snap.TotalContainers,
 		snap.UptimeHours,
-		snap.CollectedAt,
+		ts,
 	)
 }
 
-// SendMessage posts a message to the configured admin Telegram chat.
+// FormatAlert formats an instant threshold breach alert for Telegram.
+func FormatAlert(metric string, current, threshold float64) string {
+	return fmt.Sprintf(
+		"🚨 <b>ALERT — Personal Tech Hub</b>\n"+
+			"━━━━━━━━━━━━━━━━━━━━\n"+
+			"⚠️ <b>Metric:</b> <code>%s</code>\n"+
+			"📈 <b>Current:</b> <code>%.1f%%</code> (Threshold: <code>%.1f%%</code>)\n"+
+			"🕒 <i>%s UTC</i>",
+		strings.ToUpper(metric),
+		current,
+		threshold,
+		time.Now().UTC().Format("2006-01-02 15:04:05"),
+	)
+}
+
+// SendMessage posts an HTML-formatted message to the configured admin Telegram chat.
 func (b *Bot) SendMessage(ctx context.Context, text string) error {
 	if b.cfg.TelegramBotToken == "" || b.cfg.TelegramAdminChatID == "" {
 		return nil
 	}
 
 	endpoint := fmt.Sprintf("https://api.telegram.org/bot%s/sendMessage", b.cfg.TelegramBotToken)
-	body, _ := json.Marshal(map[string]string{
-		"chat_id": b.cfg.TelegramAdminChatID,
-		"text":    text,
+	body, _ := json.Marshal(map[string]any{
+		"chat_id":                  b.cfg.TelegramAdminChatID,
+		"text":                     text,
+		"parse_mode":               "HTML",
+		"disable_web_page_preview": true,
 	})
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
@@ -172,7 +221,7 @@ func (b *Bot) evaluateAlerts(ctx context.Context, snap monitoring.Snapshot) {
 			continue
 		}
 
-		alertMsg := fmt.Sprintf("ALERT [%s]: %.1f%% exceeded threshold %.1f%%", metric, current, threshold)
+		alertMsg := FormatAlert(metric, current, threshold)
 		_ = b.SendMessage(ctx, alertMsg)
 		_, _ = b.pool.Exec(ctx, `UPDATE alert_rules SET last_triggered_at = NOW() WHERE metric_name = $1`, metric)
 		audit.Record(ctx, b.pool, b.logger, audit.Entry{

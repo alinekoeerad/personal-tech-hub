@@ -21,9 +21,25 @@ func TestFormatHealthReport(t *testing.T) {
 	}
 
 	msg := FormatHealthReport(snap)
-	for _, want := range []string{"CPU: 18.5%", "RAM: 42.0%", "Disk: 31.2%", "Containers: 11 / 11 running"} {
+	for _, want := range []string{
+		"🟢",
+		"Personal Tech Hub — Health Report",
+		"18.5%",
+		"42.0%",
+		"31.2%",
+		"11 / 11 running",
+		"▓",
+		"░",
+	} {
 		if !strings.Contains(msg, want) {
 			t.Fatalf("expected %q in report, got:\n%s", want, msg)
+		}
+	}
+
+	alert := FormatAlert("cpu", 92.4, 85.0)
+	for _, want := range []string{"🚨", "CPU", "92.4%", "85.0%"} {
+		if !strings.Contains(alert, want) {
+			t.Fatalf("expected %q in alert, got:\n%s", want, alert)
 		}
 	}
 }
