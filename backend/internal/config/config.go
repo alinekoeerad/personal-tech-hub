@@ -1,20 +1,38 @@
 package config
 
-import "os"
+import (
+	"os"
+	"strconv"
+)
 
 // Config holds runtime configuration for the Go Core server.
 type Config struct {
-	Port              string
-	AppEnv            string
-	CORSAllowedOrigin string
+	Port                 string
+	AppEnv               string
+	CORSAllowedOrigin    string
+	DatabaseURL          string
+	SecretsEncryptionKey string
+	SessionTTLHours      int
+	InitialAdminEmail    string
+	InitialAdminPassword string
 }
 
 // Load reads configuration from environment variables with safe local defaults.
 func Load() Config {
+	ttlHours, err := strconv.Atoi(getEnv("SESSION_TTL_HOURS", "24"))
+	if err != nil || ttlHours <= 0 {
+		ttlHours = 24
+	}
+
 	return Config{
-		Port:              getEnv("PORT", "8080"),
-		AppEnv:            getEnv("APP_ENV", "local"),
-		CORSAllowedOrigin: getEnv("CORS_ALLOWED_ORIGIN", "http://hub.localhost"),
+		Port:                 getEnv("PORT", "8080"),
+		AppEnv:               getEnv("APP_ENV", "local"),
+		CORSAllowedOrigin:    getEnv("CORS_ALLOWED_ORIGIN", "http://hub.localhost"),
+		DatabaseURL:          getEnv("DATABASE_URL", "postgres://pth_user:change_me_postgres_password@postgres:5432/personal_tech_hub?sslmode=disable"),
+		SecretsEncryptionKey: getEnv("SECRETS_ENCRYPTION_KEY", "change_me_32_byte_base64_encryption_key"),
+		SessionTTLHours:      ttlHours,
+		InitialAdminEmail:    getEnv("INITIAL_ADMIN_EMAIL", "admin@localhost"),
+		InitialAdminPassword: getEnv("INITIAL_ADMIN_PASSWORD", "Admin1234!ChangeMe"),
 	}
 }
 

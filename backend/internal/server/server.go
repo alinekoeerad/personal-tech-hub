@@ -8,13 +8,18 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/alinekoeerad/personal-tech-hub/backend/internal/auth"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/config"
+	"github.com/alinekoeerad/personal-tech-hub/backend/internal/users"
 )
 
-// Server wraps HTTP routing, metrics, and runtime configuration.
+// Server wraps HTTP routing, metrics, database pool, and runtime configuration.
 type Server struct {
 	cfg          config.Config
 	logger       *slog.Logger
+	pool         *pgxpool.Pool
 	mux          *http.ServeMux
 	startedAt    time.Time
 	requestCount atomic.Uint64
@@ -28,11 +33,12 @@ type healthResponse struct {
 	Timestamp string `json:"timestamp"`
 }
 
-// New constructs a configured HTTP server with core Sprint 0 endpoints.
-func New(cfg config.Config, logger *slog.Logger) *Server {
+// New constructs a configured HTTP server with Sprint 1 auth and user provisioning endpoints.
+func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) *Server {
 	s := &Server{
 		cfg:       cfg,
 		logger:    logger,
+		pool:      pool,
 		mux:       http.NewServeMux(),
 		startedAt: time.Now().UTC(),
 	}
@@ -49,6 +55,22 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /healthz", s.handleHealth)
 	s.mux.HandleFunc("GET /api/v1/health", s.handleHealth)
 	s.mux.HandleFunc("GET /metrics", s.handleMetrics)
+
+	authHandler := auth.NewHandler(s.pool, s.cfg, s.logger)
+	s.mux.HandleFunc("POST /api/v1/auth/login", authHandler.HandleLogin)
+	s.mux.HandleFunc("POST /api/v1/auth/2fa/setup", authHandler.Handle2FASetup)
+	s.mux.HandleFunc("POST /api/v1/auth/2fa/enable", authHandler.Handle2FAEnable)
+	s.mux.HandleFunc("POST /api/v1/auth/2fa/verify", authHandler.Handle2FAVerify)
+	s.mux.HandleFunc("POST /api/v1/auth/logout", authHandler.HandleLogout)
+	s.mux.HandleFunc("GET /api/v1/auth/me", authHandler.RequireAuth(authHandler.HandleMe))
+	s.mux.HandleFunc("POST /api/v1/auth/revoke-all", authHandler.RequireAuth(authHandler.HandleRevokeAllSessions))
+	s.mux.HandleFunc("POST /api/v1/auth/change-password", authHandler.RequireAuth(authHandler.HandleChangePassword))
+
+	usersHandler := users.NewHandler(s.pool, s.logger)
+	s.mux.HandleFunc("GET /api/v1/admin/users", authHandler.RequireAdmin(usersHandler.HandleList))
+	s.mux.HandleFunc("POST /api/v1/admin/users", authHandler.RequireAdmin(usersHandler.HandleCreate))
+	s.mux.HandleFunc("PATCH /api/v1/admin/users/{id}", authHandler.RequireAdmin(usersHandler.HandleUpdate))
+	s.mux.HandleFunc("POST /api/v1/admin/users/{id}/revoke-sessions", authHandler.RequireAdmin(usersHandler.HandleRevokeSessions))
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
@@ -58,7 +80,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	payload := healthResponse{
 		Status:    "ok",
 		Service:   "personal-tech-hub-core",
-		Version:   "0.1.0-sprint0",
+		Version:   "0.2.0-sprint1",
 		Env:       s.cfg.AppEnv,
 		Timestamp: time.Now().UTC().Format(time.RFC3339),
 	}

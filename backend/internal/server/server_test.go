@@ -19,7 +19,7 @@ func newTestServer() *Server {
 		CORSAllowedOrigin: "http://hub.localhost",
 	}
 	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
-	return New(cfg, logger)
+	return New(cfg, nil, logger)
 }
 
 func TestHealthEndpoints(t *testing.T) {
