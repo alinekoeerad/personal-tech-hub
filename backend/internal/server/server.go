@@ -12,17 +12,20 @@ import (
 
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/auth"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/config"
+	"github.com/alinekoeerad/personal-tech-hub/backend/internal/dockerops"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/files"
+	"github.com/alinekoeerad/personal-tech-hub/backend/internal/services"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/storage"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/users"
 )
 
-// Server wraps HTTP routing, metrics, database pool, storage, and runtime configuration.
+// Server wraps HTTP routing, metrics, database pool, storage, dockerops, and runtime configuration.
 type Server struct {
 	cfg          config.Config
 	logger       *slog.Logger
 	pool         *pgxpool.Pool
 	storage      *storage.Client
+	docker       *dockerops.Client
 	mux          *http.ServeMux
 	startedAt    time.Time
 	requestCount atomic.Uint64
@@ -36,13 +39,14 @@ type healthResponse struct {
 	Timestamp string `json:"timestamp"`
 }
 
-// New constructs a configured HTTP server with Sprint 1 and Sprint 2 endpoints.
-func New(cfg config.Config, pool *pgxpool.Pool, storageClient *storage.Client, logger *slog.Logger) *Server {
+// New constructs a configured HTTP server with Sprint 1, 2, and 3 endpoints.
+func New(cfg config.Config, pool *pgxpool.Pool, storageClient *storage.Client, dockerClient *dockerops.Client, logger *slog.Logger) *Server {
 	s := &Server{
 		cfg:       cfg,
 		logger:    logger,
 		pool:      pool,
 		storage:   storageClient,
+		docker:    dockerClient,
 		mux:       http.NewServeMux(),
 		startedAt: time.Now().UTC(),
 	}
@@ -85,6 +89,17 @@ func (s *Server) registerRoutes() {
 
 	s.mux.HandleFunc("GET /api/v1/files", authHandler.RequireAuth(filesHandler.HandleUserList))
 	s.mux.HandleFunc("GET /api/v1/files/{id}/download", authHandler.RequireAuth(filesHandler.HandleDownload))
+
+	servicesHandler := services.NewHandler(s.pool, s.docker, s.logger)
+	s.mux.HandleFunc("GET /api/v1/admin/services", authHandler.RequireAdmin(servicesHandler.HandleList))
+	s.mux.HandleFunc("POST /api/v1/admin/services", authHandler.RequireAdmin(servicesHandler.HandleCreate))
+	s.mux.HandleFunc("GET /api/v1/admin/services/{id}", authHandler.RequireAdmin(servicesHandler.HandleGet))
+	s.mux.HandleFunc("PATCH /api/v1/admin/services/{id}", authHandler.RequireAdmin(servicesHandler.HandleUpdate))
+	s.mux.HandleFunc("DELETE /api/v1/admin/services/{id}", authHandler.RequireAdmin(servicesHandler.HandleDelete))
+	s.mux.HandleFunc("POST /api/v1/admin/services/{id}/acl", authHandler.RequireAdmin(servicesHandler.HandleGrantACL))
+	s.mux.HandleFunc("DELETE /api/v1/admin/services/{id}/acl/{userId}", authHandler.RequireAdmin(servicesHandler.HandleRevokeACL))
+	s.mux.HandleFunc("POST /api/v1/admin/services/{id}/container/{action}", authHandler.RequireAdmin(servicesHandler.HandleContainerAction))
+	s.mux.HandleFunc("GET /api/v1/admin/services/{id}/logs", authHandler.RequireAdmin(servicesHandler.HandleLogs))
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
@@ -94,7 +109,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	payload := healthResponse{
 		Status:    "ok",
 		Service:   "personal-tech-hub-core",
-		Version:   "0.3.0-sprint2",
+		Version:   "0.4.0-sprint3",
 		Env:       s.cfg.AppEnv,
 		Timestamp: time.Now().UTC().Format(time.RFC3339),
 	}

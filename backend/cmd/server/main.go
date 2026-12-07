@@ -12,6 +12,7 @@ import (
 
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/config"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/db"
+	"github.com/alinekoeerad/personal-tech-hub/backend/internal/dockerops"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/server"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/storage"
 )
@@ -46,7 +47,9 @@ func main() {
 		os.Exit(1)
 	}
 
-	srv := server.New(cfg, pool, storageClient, logger)
+	dockerClient := dockerops.New(cfg.DockerProxyURL)
+
+	srv := server.New(cfg, pool, storageClient, dockerClient, logger)
 	httpServer := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           srv.Handler(),

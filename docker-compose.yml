@@ -192,6 +192,7 @@ services:
       S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-change_me_minio_password}
       S3_BUCKET: ${MINIO_BUCKET_FILES:-pth-files}
       S3_USE_SSL: "false"
+      DOCKER_PROXY_URL: http://docker-socket-proxy:2375
     depends_on:
       postgres:
         condition: service_healthy

@@ -20,6 +20,7 @@ type Config struct {
 	S3SecretKey          string
 	S3Bucket             string
 	S3UseSSL             bool
+	DockerProxyURL       string
 }
 
 // Load reads configuration from environment variables with safe local defaults.
@@ -43,6 +44,7 @@ func Load() Config {
 		S3SecretKey:          getEnv("S3_SECRET_KEY", "change_me_minio_password"),
 		S3Bucket:             getEnv("S3_BUCKET", "pth-files"),
 		S3UseSSL:             getEnv("S3_USE_SSL", "false") == "true",
+		DockerProxyURL:       getEnv("DOCKER_PROXY_URL", "http://docker-socket-proxy:2375"),
 	}
 }
 
