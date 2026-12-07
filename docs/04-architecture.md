@@ -1,7 +1,7 @@
 # فاز ۴: معماری سیستم و انتخاب تکنولوژی (System Architecture & Tech Stack) — Personal Tech Hub
 
 - **مرحله:** فاز ۴ (معماری سیستم، مدل داده و استک تکنولوژی)
-- **وضعیت:** نهایی‌شده (v1.3)
+- **وضعیت:** نهایی‌شده (v1.4)
 - **تاریخ:** 2026-12-07
 
 ---
@@ -338,3 +338,9 @@ erDiagram
 - **زمینه (Context):** شرکت MinIO نسخه متن‌باز خود را آرشیو کرد و ایمیج‌های رسمی آن از Docker Hub (`minio/minio`) حذف و در Quay.io (`401 Unauthorized`) محدود شدند.
 - **تصمیم (Decision):** استفاده از ایمیج `pgsty/silo:latest` به‌عنوان فورک متن‌باز، فعال و **Drop-in Replacement** کامل MinIO (سازگاری ۱۰۰٪ با API استاندارد S3، متغیرهای `MINIO_*`، کنسول وب و متریک‌های Prometheus).
 - **پیامد (Consequences):** از آنجا که بکند Go صرفاً از طریق پروتکل استاندارد S3 به لایه ذخیره‌سازی متصل می‌شود، هیچ وابستگی به فروشنده (Vendor Lock-in) ایجاد نمی‌شود و مهاجرت آتی به **RustFS**، **AWS S3**، **Cloudflare R2** یا **Arvan Object Storage** بدون تغییر کد و صرفاً با تغییر تنظیمات `.env` ممکن است.
+
+### `ADR-002`: اجرای کامل Micro-Appها روی مسیر `/apps/<slug>` پشت `pth-forwardauth`
+
+- **زمینه (Context):** برای اینکه مصاحبه‌کنندگان (با Recruiter Pass) یا مشتریان بتوانند ۱۰۰٪ به‌صورت کامل و تعاملی (چت زنده LLM، استریمینگ، WebSocket و فرم‌ها) بدون محدودیت‌های `iframe` با پروژه‌های میزبانی‌شده کار کنند، نیاز به یک الگوی یکپارچه اتصال کانتینرها بود.
+- **تصمیم (Decision):** تعریف میدل‌ویر آماده `pth-forwardauth@file` در [dynamic.yml](../infra/traefik/dynamic.yml) متصل به `/internal/auth/verify` در Go Core و ارائه قالب استاندارد [micro-app-compose.yml](../templates/micro-app-compose.yml) برای اجرای هر پروژه مستقل روی مسیر `/apps/<slug>` (یا ساب‌دامین اختصاصی) روی شبکه `pth-edge-net`.
+- **پیامد (Consequences):** هر پروژه با هر زبان یا فریم‌ورکی (Python/FastAPI، Streamlit، Next.js، Go و...) بدون تغییر در کد هسته، به‌صورت کامل و مستقیم پشت احراز هویت، ACL، Kill Switch و AI Quota منتشر می‌شود.

@@ -49,7 +49,7 @@ const navItems = [
   { label: "Users & Pass", href: "/admin/users", icon: Users, active: false },
   { label: "Monitoring", href: "/admin/monitoring", icon: Activity, active: false },
   { label: "Audit Logs", href: "/admin/audit", icon: ScrollText, active: false },
-  { label: "Content CMS", href: "/admin", icon: FileText, active: false },
+  { label: "Content CMS", href: "/admin/content", icon: FileText, active: false },
   { label: "Settings", href: "/admin/settings", icon: Settings, active: false },
 ];
 

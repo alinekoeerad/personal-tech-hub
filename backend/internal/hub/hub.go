@@ -44,16 +44,24 @@ func (h *Handler) HandleForwardAuth(w http.ResponseWriter, r *http.Request) {
 		host = strings.Split(r.Host, ":")[0]
 	}
 	uri := r.Header.Get("X-Forwarded-Uri")
+	pathPrefix := ""
+	if strings.HasPrefix(uri, "/apps/") {
+		parts := strings.SplitN(strings.TrimPrefix(uri, "/"), "/", 3)
+		if len(parts) >= 2 {
+			pathPrefix = "/apps/" + parts[1]
+		}
+	}
 
 	var serviceID, accessMode string
 	var maintenance bool
 	err := h.pool.QueryRow(r.Context(), `
 		SELECT id::text, access_mode, maintenance_mode
 		FROM projects_services
-		WHERE public_host_or_path ILIKE '%' || $1 || '%'
-		   OR ($2 <> '' AND public_host_or_path = $2)
+		WHERE ($2 <> '' AND (public_host_or_path = $2 OR public_host_or_path ILIKE '%' || $2 || '%'))
+		   OR ($1 <> '' AND public_host_or_path ILIKE '%' || $1 || '%')
+		   OR ($3 <> '' AND public_host_or_path = $3)
 		LIMIT 1
-	`, host, uri).Scan(&serviceID, &accessMode, &maintenance)
+	`, host, pathPrefix, uri).Scan(&serviceID, &accessMode, &maintenance)
 	if err != nil {
 		httpx.WriteError(w, http.StatusNotFound, "service not registered")
 		return

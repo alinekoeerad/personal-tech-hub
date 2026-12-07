@@ -1,7 +1,7 @@
 # فاز ۶: برنامه پیاده‌سازی، تست و استقرار (Implementation, Testing & Deployment) — Personal Tech Hub
 
 - **مرحله:** فاز ۶ (نقشه اجرایی کدنویسی، تست، CI/CD و استقرار روی VPS)
-- **وضعیت:** نهایی‌شده (v1.0)
+- **وضعیت:** نهایی‌شده (v1.1)
 - **تاریخ:** 2026-12-07
 
 ---
@@ -125,8 +125,9 @@ personal-tech-hub/
 
 ---
 
-## ۵. مسیر ادامه پس از `v1.0`
+## ۵. وضعیت تحقق نسخه‌ها (`v1.0.0` تا `v3.0.0`)
 
-پس از پایداری کامل نسخه ۱ روی VPS، بر اساس سند [03-scope-and-mvp.md](./03-scope-and-mvp.md) وارد دو فاز توسعه بعدی می‌شویم:
-- **`v2.0`:** فعال‌سازی کامل `ForwardAuth` در Traefik برای Hosted Micro-Apps، سهمیه‌بندی AI/LLM در Redis، پیاده‌سازی **Recruiter Pass** (`/pass/[token]`) و پنل ادمین سطح ۳ (Secrets + One-Click Pull & Redeploy).
-- **`v3.0`:** پیاده‌سازی بخش عمومی **English Portfolio** (با قانون Stealth Showcase) و ماژول CMS در `/admin/content`.
+تمامی سه نقطه عطف نقشه راه محصول پیاده‌سازی و تگ‌گذاری شده‌اند:
+- **`v1.0.0` (MVP Core):** هسته Go، احراز هویت بدون ثبت‌نام عمومی + TOTP 2FA و کدهای بازیابی، فایل سرور S3/Silo با ایزولاسیون تک‌فایل، پنل ادمین سطح ۱ و ۲، مانیتورینگ Prometheus/Grafana + گزارش ۳۰ دقیقه‌ای تلگرام، بکاپ خودکار و کیت استقرار VPS ([07-deployment-guide.md](./07-deployment-guide.md)).
+- **`v2.0.0` (Project Hub & Level 3 Ops):** میدل‌ویر `pth-forwardauth@file`، سهمیه‌بندی AI، **Recruiter Pass** (`/pass/[token]`)، مدیریت رمزنگاری‌شده Secrets، دکمه `Pull & Redeploy` و قالب آماده [micro-app-compose.yml](../templates/micro-app-compose.yml) برای اجرای کامل پروژه‌ها روی `/apps/<slug>`.
+- **`v3.0.0` (Stealth Portfolio & CMS):** صفحه عمومی انگلیسی `/` با قانون Stealth Showcase و پنل مدیریت محتوای `/admin/content` (پروفایل، سوابق، مهارت‌ها، رزومه PDF و تصاویر/ویدئوهای پروژه‌ها).

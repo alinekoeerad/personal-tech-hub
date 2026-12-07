@@ -1,0 +1,39 @@
+# Template for deploying any standalone project / LLM Agent / Remote Tool
+# behind Personal Tech Hub's central ForwardAuth, ACL, Kill Switch, and AI Quota.
+#
+# Usage:
+# 1. Copy this file into your project directory as docker-compose.yml
+# 2. Replace <slug> (e.g. "llm-agent") and <port> (e.g. 8000)
+# 3. Run: docker compose up -d
+# 4. Register it in Admin Panel (/admin/services) with:
+#    - Type: Hosted Micro-App
+#    - Access Mode: Recruiter Pass (or Specific Users / Private)
+#    - Container Name: pth-app-<slug>
+#    - Public Host / Path: /apps/<slug>
+
+networks:
+  pth-edge-net:
+    external: true
+
+services:
+  micro-app:
+    build: .
+    image: my-micro-app:latest
+    container_name: pth-app-<slug>
+    restart: unless-stopped
+    environment:
+      APP_ROOT_PATH: /apps/<slug>
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=pth-edge-net"
+      # Local: http://hub.localhost/apps/<slug>  |  Prod: https://yourdomain.com/apps/<slug>
+      - "traefik.http.routers.app-<slug>.rule=PathPrefix(`/apps/<slug>`)"
+      - "traefik.http.routers.app-<slug>.entrypoints=web"
+      # Production TLS override (uncomment on VPS):
+      # - "traefik.http.routers.app-<slug>.entrypoints=websecure"
+      # - "traefik.http.routers.app-<slug>.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.app-<slug>.middlewares=pth-forwardauth@file,app-<slug>-strip"
+      - "traefik.http.middlewares.app-<slug>-strip.stripprefix.prefixes=/apps/<slug>"
+      - "traefik.http.services.app-<slug>.loadbalancer.server.port=8000"
+    networks:
+      - pth-edge-net

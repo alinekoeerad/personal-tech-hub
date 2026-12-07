@@ -18,6 +18,7 @@ import (
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/files"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/hub"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/monitoring"
+	"github.com/alinekoeerad/personal-tech-hub/backend/internal/portfolio"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/ratelimit"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/recruiter"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/services"
@@ -161,6 +162,17 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/v1/admin/services/{id}/quotas", authHandler.RequireAdmin(hubHandler.HandleListQuotas))
 	s.mux.HandleFunc("POST /api/v1/admin/services/{id}/quotas", authHandler.RequireAdmin(hubHandler.HandleUpsertQuota))
 	s.mux.HandleFunc("POST /api/v1/admin/services/{id}/redeploy", authHandler.RequireAdmin(hubHandler.HandleRedeploy))
+
+	portfolioHandler := portfolio.NewHandler(s.pool, s.storage, s.logger)
+	s.mux.HandleFunc("GET /api/v1/public/portfolio", portfolioHandler.HandlePublicPortfolio)
+	s.mux.HandleFunc("GET /api/v1/public/resume", portfolioHandler.HandlePublicResume)
+	s.mux.HandleFunc("GET /api/v1/public/media/{id}", portfolioHandler.HandlePublicMedia)
+	s.mux.HandleFunc("PUT /api/v1/admin/content/profile", authHandler.RequireAdmin(portfolioHandler.HandleUpdateProfile))
+	s.mux.HandleFunc("POST /api/v1/admin/content/resume", authHandler.RequireAdmin(portfolioHandler.HandleUploadResume))
+	s.mux.HandleFunc("POST /api/v1/admin/content/entries", authHandler.RequireAdmin(portfolioHandler.HandleCreateEntry))
+	s.mux.HandleFunc("DELETE /api/v1/admin/content/entries/{id}", authHandler.RequireAdmin(portfolioHandler.HandleDeleteEntry))
+	s.mux.HandleFunc("POST /api/v1/admin/content/projects/{serviceId}/media", authHandler.RequireAdmin(portfolioHandler.HandleUploadProjectMedia))
+	s.mux.HandleFunc("DELETE /api/v1/admin/content/media/{id}", authHandler.RequireAdmin(portfolioHandler.HandleDeleteMedia))
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
@@ -170,7 +182,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	payload := healthResponse{
 		Status:    "ok",
 		Service:   "personal-tech-hub-core",
-		Version:   "2.0.0",
+		Version:   "3.0.0",
 		Env:       s.cfg.AppEnv,
 		Timestamp: time.Now().UTC().Format(time.RFC3339),
 	}

@@ -6,3 +6,12 @@ http:
         contentTypeNosniff: true
         referrerPolicy: "strict-origin-when-cross-origin"
         browserXssFilter: true
+
+    pth-forwardauth:
+      forwardAuth:
+        address: "http://backend:8080/internal/auth/verify"
+        trustForwardHeader: true
+        authResponseHeaders:
+          - "X-Auth-User"
+          - "X-Auth-Role"
+          - "X-Quota-Remaining"

@@ -1,0 +1,366 @@
+package portfolio
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/alinekoeerad/personal-tech-hub/backend/internal/audit"
+	"github.com/alinekoeerad/personal-tech-hub/backend/internal/auth"
+	"github.com/alinekoeerad/personal-tech-hub/backend/internal/crypto"
+	"github.com/alinekoeerad/personal-tech-hub/backend/internal/httpx"
+	"github.com/alinekoeerad/personal-tech-hub/backend/internal/storage"
+)
+
+// Profile represents the public portfolio owner profile.
+type Profile struct {
+	FullName    string            `json:"full_name"`
+	Headline    string            `json:"headline"`
+	BioMarkdown string            `json:"bio_markdown"`
+	HasResume   bool              `json:"has_resume"`
+	SocialLinks map[string]string `json:"social_links"`
+}
+
+// Entry represents an experience, education, skill, or achievement item.
+type Entry struct {
+	ID          string `json:"id"`
+	EntryType   string `json:"entry_type"`
+	Title       string `json:"title"`
+	Subtitle    string `json:"subtitle"`
+	Description string `json:"description"`
+	SortOrder   int    `json:"sort_order"`
+}
+
+// MediaItem represents an uploaded screenshot or demo video for a showcase project.
+type MediaItem struct {
+	ID        string `json:"id"`
+	ServiceID string `json:"service_id"`
+	MediaType string `json:"media_type"`
+	Caption   string `json:"caption"`
+}
+
+// PublicProject represents a public Stealth Showcase project (zero internal/demo hints).
+type PublicProject struct {
+	ID          string      `json:"id"`
+	Slug        string      `json:"slug"`
+	Name        string      `json:"name"`
+	Description string      `json:"description"`
+	TechStack   []string    `json:"tech_stack"`
+	GithubURL   string      `json:"github_url"`
+	Media       []MediaItem `json:"media"`
+}
+
+// Handler serves Public Stealth Portfolio & Admin Content CMS endpoints.
+type Handler struct {
+	pool    *pgxpool.Pool
+	storage *storage.Client
+	logger  *slog.Logger
+}
+
+// NewHandler constructs a portfolio Handler.
+func NewHandler(pool *pgxpool.Pool, storage *storage.Client, logger *slog.Logger) *Handler {
+	return &Handler{pool: pool, storage: storage, logger: logger}
+}
+
+// HandlePublicPortfolio returns public profile, entries, and showcase projects (Stealth Showcase).
+func (h *Handler) HandlePublicPortfolio(w http.ResponseWriter, r *http.Request) {
+	var prof Profile
+	var resumeKey string
+	var socialRaw []byte
+
+	err := h.pool.QueryRow(r.Context(), `
+		SELECT full_name, headline, bio_markdown, resume_pdf_s3_key, social_links
+		FROM portfolio_profile
+		LIMIT 1
+	`).Scan(&prof.FullName, &prof.Headline, &prof.BioMarkdown, &resumeKey, &socialRaw)
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "failed to load portfolio profile")
+		return
+	}
+	prof.HasResume = resumeKey != ""
+	_ = json.Unmarshal(socialRaw, &prof.SocialLinks)
+	if prof.SocialLinks == nil {
+		prof.SocialLinks = map[string]string{}
+	}
+
+	entries := make([]Entry, 0)
+	eRows, err := h.pool.Query(r.Context(), `
+		SELECT id::text, entry_type, title, subtitle, description, sort_order
+		FROM portfolio_entries
+		ORDER BY entry_type ASC, sort_order ASC, updated_at DESC
+	`)
+	if err == nil {
+		defer eRows.Close()
+		for eRows.Next() {
+			var e Entry
+			if eRows.Scan(&e.ID, &e.EntryType, &e.Title, &e.Subtitle, &e.Description, &e.SortOrder) == nil {
+				entries = append(entries, e)
+			}
+		}
+	}
+
+	projects := make([]PublicProject, 0)
+	projIndex := make(map[string]int)
+	pRows, err := h.pool.Query(r.Context(), `
+		SELECT id::text, slug, name, description, tech_stack, github_url
+		FROM projects_services
+		WHERE access_mode = 'public' AND maintenance_mode = FALSE
+		ORDER BY created_at DESC
+	`)
+	if err == nil {
+		defer pRows.Close()
+		for pRows.Next() {
+			var p PublicProject
+			var stackRaw []byte
+			if pRows.Scan(&p.ID, &p.Slug, &p.Name, &p.Description, &stackRaw, &p.GithubURL) == nil {
+				_ = json.Unmarshal(stackRaw, &p.TechStack)
+				if p.TechStack == nil {
+					p.TechStack = []string{}
+				}
+				p.Media = []MediaItem{}
+				projIndex[p.ID] = len(projects)
+				projects = append(projects, p)
+			}
+		}
+	}
+
+	mRows, err := h.pool.Query(r.Context(), `
+		SELECT id::text, service_id::text, media_type, caption
+		FROM project_media
+		ORDER BY sort_order ASC, created_at ASC
+	`)
+	if err == nil {
+		defer mRows.Close()
+		for mRows.Next() {
+			var m MediaItem
+			if mRows.Scan(&m.ID, &m.ServiceID, &m.MediaType, &m.Caption) == nil {
+				if idx, ok := projIndex[m.ServiceID]; ok {
+					projects[idx].Media = append(projects[idx].Media, m)
+				}
+			}
+		}
+	}
+
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"profile":  prof,
+		"entries":  entries,
+		"projects": projects,
+	})
+}
+
+// HandlePublicResume streams the uploaded Resume PDF from S3/Silo.
+func (h *Handler) HandlePublicResume(w http.ResponseWriter, r *http.Request) {
+	if h.storage == nil {
+		httpx.WriteError(w, http.StatusServiceUnavailable, "object storage unavailable")
+		return
+	}
+	var key string
+	if err := h.pool.QueryRow(r.Context(), `SELECT resume_pdf_s3_key FROM portfolio_profile LIMIT 1`).Scan(&key); err != nil || key == "" {
+		httpx.WriteError(w, http.StatusNotFound, "resume not uploaded yet")
+		return
+	}
+	obj, err := h.storage.GetObject(r.Context(), key)
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "failed to open resume")
+		return
+	}
+	defer func() { _ = obj.Close() }()
+
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", `inline; filename="resume.pdf"`)
+	_, _ = io.Copy(w, obj)
+}
+
+// HandlePublicMedia streams a project's image or demo video from S3/Silo.
+func (h *Handler) HandlePublicMedia(w http.ResponseWriter, r *http.Request) {
+	if h.storage == nil {
+		httpx.WriteError(w, http.StatusServiceUnavailable, "object storage unavailable")
+		return
+	}
+	id := r.PathValue("id")
+	var s3Key, mimeType string
+	err := h.pool.QueryRow(r.Context(), `
+		SELECT m.s3_key, m.mime_type
+		FROM project_media m
+		JOIN projects_services p ON p.id = m.service_id
+		WHERE m.id = $1 AND p.access_mode = 'public' AND p.maintenance_mode = FALSE
+	`, id).Scan(&s3Key, &mimeType)
+	if err != nil {
+		httpx.WriteError(w, http.StatusNotFound, "media not found")
+		return
+	}
+	obj, err := h.storage.GetObject(r.Context(), s3Key)
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "failed to open media")
+		return
+	}
+	defer func() { _ = obj.Close() }()
+
+	w.Header().Set("Content-Type", mimeType)
+	_, _ = io.Copy(w, obj)
+}
+
+// HandleUpdateProfile updates the public portfolio profile.
+func (h *Handler) HandleUpdateProfile(w http.ResponseWriter, r *http.Request) {
+	actor, _ := auth.CurrentUser(r.Context())
+	var req Profile
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	socialJSON, _ := json.Marshal(req.SocialLinks)
+	if len(req.SocialLinks) == 0 {
+		socialJSON = []byte("{}")
+	}
+
+	if _, err := h.pool.Exec(r.Context(), `
+		UPDATE portfolio_profile
+		SET full_name = $1, headline = $2, bio_markdown = $3, social_links = $4, updated_at = NOW()
+	`, strings.TrimSpace(req.FullName), strings.TrimSpace(req.Headline), req.BioMarkdown, socialJSON); err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "failed to update profile")
+		return
+	}
+
+	audit.Record(r.Context(), h.pool, h.logger, audit.Entry{
+		ActorUserID: &actor.ID,
+		ActorType:   "admin",
+		Action:      "PORTFOLIO_PROFILE_UPDATED",
+		IPAddress:   httpx.ClientIP(r),
+	})
+
+	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "updated"})
+}
+
+// HandleUploadResume uploads or replaces the public Resume PDF in S3/Silo.
+func (h *Handler) HandleUploadResume(w http.ResponseWriter, r *http.Request) {
+	if h.storage == nil {
+		httpx.WriteError(w, http.StatusServiceUnavailable, "object storage unavailable")
+		return
+	}
+	actor, _ := auth.CurrentUser(r.Context())
+	if err := r.ParseMultipartForm(16 << 20); err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid upload")
+		return
+	}
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "file is required")
+		return
+	}
+	defer func() { _ = file.Close() }()
+
+	s3Key := fmt.Sprintf("portfolio/resume-%d.pdf", time.Now().UTC().Unix())
+	if err := h.storage.PutObject(r.Context(), s3Key, file, header.Size, "application/pdf"); err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "failed to upload resume")
+		return
+	}
+
+	if _, err := h.pool.Exec(r.Context(), `UPDATE portfolio_profile SET resume_pdf_s3_key = $1, updated_at = NOW()`, s3Key); err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "failed to save resume key")
+		return
+	}
+
+	audit.Record(r.Context(), h.pool, h.logger, audit.Entry{
+		ActorUserID: &actor.ID,
+		ActorType:   "admin",
+		Action:      "PORTFOLIO_RESUME_UPLOADED",
+		IPAddress:   httpx.ClientIP(r),
+	})
+
+	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "uploaded"})
+}
+
+// HandleCreateEntry adds an experience, education, skill, or achievement entry.
+func (h *Handler) HandleCreateEntry(w http.ResponseWriter, r *http.Request) {
+	var req Entry
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	var id string
+	err := h.pool.QueryRow(r.Context(), `
+		INSERT INTO portfolio_entries (entry_type, title, subtitle, description, sort_order)
+		VALUES ($1, $2, $3, $4, $5)
+		RETURNING id::text
+	`, req.EntryType, strings.TrimSpace(req.Title), strings.TrimSpace(req.Subtitle), req.Description, req.SortOrder).Scan(&id)
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "failed to create entry")
+		return
+	}
+	httpx.WriteJSON(w, http.StatusCreated, map[string]string{"id": id})
+}
+
+// HandleDeleteEntry deletes a portfolio entry.
+func (h *Handler) HandleDeleteEntry(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	_, _ = h.pool.Exec(r.Context(), `DELETE FROM portfolio_entries WHERE id = $1`, id)
+	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+}
+
+// HandleUploadProjectMedia uploads an image or demo video for a showcase project.
+func (h *Handler) HandleUploadProjectMedia(w http.ResponseWriter, r *http.Request) {
+	if h.storage == nil {
+		httpx.WriteError(w, http.StatusServiceUnavailable, "object storage unavailable")
+		return
+	}
+	serviceID := r.PathValue("serviceId")
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid upload")
+		return
+	}
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "file is required")
+		return
+	}
+	defer func() { _ = file.Close() }()
+
+	mimeType := header.Header.Get("Content-Type")
+	mediaType := "image"
+	if strings.HasPrefix(mimeType, "video/") {
+		mediaType = "video"
+	}
+	if mimeType == "" {
+		mimeType = "application/octet-stream"
+	}
+
+	tok, _ := crypto.GenerateToken(10)
+	s3Key := fmt.Sprintf("portfolio/media/%s-%s", tok, filepath.Base(header.Filename))
+	if err := h.storage.PutObject(r.Context(), s3Key, file, header.Size, mimeType); err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "failed to upload media")
+		return
+	}
+
+	var id string
+	err = h.pool.QueryRow(r.Context(), `
+		INSERT INTO project_media (service_id, media_type, s3_key, mime_type, caption)
+		VALUES ($1, $2, $3, $4, $5)
+		RETURNING id::text
+	`, serviceID, mediaType, s3Key, mimeType, strings.TrimSpace(r.FormValue("caption"))).Scan(&id)
+	if err != nil {
+		_ = h.storage.DeleteObject(r.Context(), s3Key)
+		httpx.WriteError(w, http.StatusBadRequest, "failed to save media metadata")
+		return
+	}
+
+	httpx.WriteJSON(w, http.StatusCreated, map[string]string{"id": id, "media_type": mediaType})
+}
+
+// HandleDeleteMedia deletes a project media item.
+func (h *Handler) HandleDeleteMedia(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var s3Key string
+	if err := h.pool.QueryRow(r.Context(), `DELETE FROM project_media WHERE id = $1 RETURNING s3_key`, id).Scan(&s3Key); err == nil {
+		if h.storage != nil {
+			_ = h.storage.DeleteObject(r.Context(), s3Key)
+		}
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+}
