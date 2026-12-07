@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -32,6 +33,14 @@ type Snapshot struct {
 	TotalContainers   int     `json:"total_containers"`
 	GrafanaURL        string  `json:"grafana_url"`
 	CollectedAt       string  `json:"collected_at"`
+}
+
+// HistoryPoint represents one timestamped telemetry sample across CPU, RAM, and Disk.
+type HistoryPoint struct {
+	Timestamp int64   `json:"ts"`
+	CPU       float64 `json:"cpu"`
+	RAM       float64 `json:"ram"`
+	Disk      float64 `json:"disk"`
 }
 
 // AlertRule represents a configurable threshold rule in PostgreSQL.
@@ -70,6 +79,58 @@ type promResponse struct {
 			Value [2]any `json:"value"`
 		} `json:"result"`
 	} `json:"data"`
+}
+
+type promRangeResponse struct {
+	Status string `json:"status"`
+	Data   struct {
+		Result []struct {
+			Values [][2]any `json:"values"`
+		} `json:"result"`
+	} `json:"data"`
+}
+
+func (s *Service) queryRange(ctx context.Context, expr string, start, end time.Time, stepSeconds int) map[int64]float64 {
+	out := make(map[int64]float64)
+	endpoint := fmt.Sprintf(
+		"%s/api/v1/query_range?query=%s&start=%d&end=%d&step=%ds",
+		strings.TrimRight(s.cfg.PrometheusURL, "/"),
+		url.QueryEscape(expr),
+		start.Unix(),
+		end.Unix(),
+		stepSeconds,
+	)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return out
+	}
+
+	resp, err := s.httpClient.Do(req)
+	if err != nil {
+		return out
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	var parsed promRangeResponse
+	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+		return out
+	}
+	if len(parsed.Data.Result) == 0 {
+		return out
+	}
+	for _, pair := range parsed.Data.Result[0].Values {
+		tsFloat, okTs := pair[0].(float64)
+		valStr, okVal := pair[1].(string)
+		if !okTs || !okVal {
+			continue
+		}
+		val, err := strconv.ParseFloat(valStr, 64)
+		if err != nil {
+			continue
+		}
+		out[int64(tsFloat)] = round1(val)
+	}
+	return out
 }
 
 func (s *Service) queryScalar(ctx context.Context, expr string) float64 {
@@ -151,6 +212,65 @@ func (s *Service) HandleOverview(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"overview":            snap,
 		"telegram_configured": s.cfg.TelegramBotToken != "" && s.cfg.TelegramAdminChatID != "",
+	})
+}
+
+// HandleHistory returns time-series CPU, RAM, and Disk usage from Prometheus query_range.
+func (s *Service) HandleHistory(w http.ResponseWriter, r *http.Request) {
+	rangeParam := r.URL.Query().Get("range")
+	window := 15 * time.Minute
+	stepSeconds := 15
+	switch rangeParam {
+	case "1h":
+		window = 1 * time.Hour
+		stepSeconds = 30
+	case "6h":
+		window = 6 * time.Hour
+		stepSeconds = 120
+	case "24h":
+		window = 24 * time.Hour
+		stepSeconds = 300
+	default:
+		rangeParam = "15m"
+	}
+
+	end := time.Now().UTC()
+	start := end.Add(-window)
+
+	cpuSeries := s.queryRange(r.Context(), `100 - (avg(rate(node_cpu_seconds_total{mode="idle"}[2m])) * 100)`, start, end, stepSeconds)
+	ramSeries := s.queryRange(r.Context(), `(1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100`, start, end, stepSeconds)
+	diskSeries := s.queryRange(r.Context(), `(1 - (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"})) * 100`, start, end, stepSeconds)
+
+	tsSet := make(map[int64]struct{})
+	for ts := range cpuSeries {
+		tsSet[ts] = struct{}{}
+	}
+	for ts := range ramSeries {
+		tsSet[ts] = struct{}{}
+	}
+	for ts := range diskSeries {
+		tsSet[ts] = struct{}{}
+	}
+
+	timestamps := make([]int64, 0, len(tsSet))
+	for ts := range tsSet {
+		timestamps = append(timestamps, ts)
+	}
+	sort.Slice(timestamps, func(i, j int) bool { return timestamps[i] < timestamps[j] })
+
+	points := make([]HistoryPoint, 0, len(timestamps))
+	for _, ts := range timestamps {
+		points = append(points, HistoryPoint{
+			Timestamp: ts,
+			CPU:       cpuSeries[ts],
+			RAM:       ramSeries[ts],
+			Disk:      diskSeries[ts],
+		})
+	}
+
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"range":  rangeParam,
+		"points": points,
 	})
 }
 

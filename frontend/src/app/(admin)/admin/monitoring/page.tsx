@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, ExternalLink, Send } from "lucide-react";
+import { motion } from "motion/react";
+import { Activity, Bell, ExternalLink, Send } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
 import { Sparkline } from "@/components/ui/Sparkline";
 import { StatusPill } from "@/components/ui/StatusPill";
+import { TelemetryChart, TelemetryPoint } from "@/components/ui/TelemetryChart";
 import { useToast } from "@/components/ui/ToastProvider";
 
 interface Overview {
@@ -27,6 +29,9 @@ interface AlertRule {
   cooldown_minutes: number;
 }
 
+const ranges = ["15m", "1h", "6h", "24h"] as const;
+type TimeRange = (typeof ranges)[number];
+
 export default function AdminMonitoringPage() {
   const router = useRouter();
   const toast = useToast();
@@ -34,11 +39,26 @@ export default function AdminMonitoringPage() {
   const [tgConfigured, setTgConfigured] = useState(false);
   const [rules, setRules] = useState<AlertRule[]>([]);
   const [lastUpdated, setLastUpdated] = useState<string>("");
-  const [cpuHist, setCpuHist] = useState<number[]>([]);
-  const [ramHist, setRamHist] = useState<number[]>([]);
-  const [diskHist, setDiskHist] = useState<number[]>([]);
+  const [range, setRange] = useState<TimeRange>("15m");
+  const [history, setHistory] = useState<TelemetryPoint[]>([]);
 
-  async function refreshOverview() {
+  const loadHistory = useCallback(
+    async (selectedRange: TimeRange) => {
+      try {
+        const res = await apiFetch<{ range: string; points: TelemetryPoint[] }>(
+          `/api/v1/admin/monitoring/history?range=${selectedRange}`
+        );
+        setHistory(res.points || []);
+      } catch (err) {
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          router.push("/login");
+        }
+      }
+    },
+    [router]
+  );
+
+  const refreshOverview = useCallback(async () => {
     try {
       const ovRes = await apiFetch<{ overview: Overview; telegram_configured: boolean }>(
         "/api/v1/admin/monitoring/overview"
@@ -46,17 +66,28 @@ export default function AdminMonitoringPage() {
       setOverview(ovRes.overview);
       setTgConfigured(ovRes.telegram_configured);
       setLastUpdated(new Date().toLocaleTimeString());
-      setCpuHist((prev) => [...prev.slice(-19), ovRes.overview.cpu_percent]);
-      setRamHist((prev) => [...prev.slice(-19), ovRes.overview.ram_percent]);
-      setDiskHist((prev) => [...prev.slice(-19), ovRes.overview.disk_percent]);
+
+      const nowTs = Math.floor(Date.now() / 1000);
+      setHistory((prev) => {
+        const nextPoint: TelemetryPoint = {
+          ts: nowTs,
+          cpu: ovRes.overview.cpu_percent,
+          ram: ovRes.overview.ram_percent,
+          disk: ovRes.overview.disk_percent,
+        };
+        if (prev.length === 0) return [nextPoint];
+        const lastTs = prev[prev.length - 1].ts;
+        if (nowTs - lastTs < 2) return prev;
+        return [...prev.slice(-180), nextPoint];
+      });
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
         router.push("/login");
       }
     }
-  }
+  }, [router]);
 
-  async function loadAll() {
+  const loadAll = useCallback(async () => {
     try {
       const [ovRes, rulesRes] = await Promise.all([
         apiFetch<{ overview: Overview; telegram_configured: boolean }>(
@@ -68,9 +99,6 @@ export default function AdminMonitoringPage() {
       setTgConfigured(ovRes.telegram_configured);
       setRules(rulesRes.rules);
       setLastUpdated(new Date().toLocaleTimeString());
-      setCpuHist([ovRes.overview.cpu_percent]);
-      setRamHist([ovRes.overview.ram_percent]);
-      setDiskHist([ovRes.overview.disk_percent]);
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
         router.push("/login");
@@ -78,13 +106,20 @@ export default function AdminMonitoringPage() {
       }
       toast.error("Failed to load monitoring data");
     }
-  }
+  }, [router, toast]);
 
   useEffect(() => {
     loadAll();
+  }, [loadAll]);
+
+  useEffect(() => {
+    loadHistory(range);
+  }, [range, loadHistory]);
+
+  useEffect(() => {
     const id = setInterval(refreshOverview, 3000);
     return () => clearInterval(id);
-  }, []);
+  }, [refreshOverview]);
 
   async function sendTelegramTest() {
     try {
@@ -98,7 +133,7 @@ export default function AdminMonitoringPage() {
   async function toggleRule(rule: AlertRule) {
     try {
       await apiFetch(`/api/v1/admin/monitoring/rules/${rule.metric_name}`, {
-        method: "PUT",
+        method: "PATCH",
         body: JSON.stringify({
           threshold_value: rule.threshold_value,
           is_enabled: !rule.is_enabled,
@@ -112,6 +147,10 @@ export default function AdminMonitoringPage() {
     }
   }
 
+  const cpuHist = history.slice(-20).map((p) => p.cpu);
+  const ramHist = history.slice(-20).map((p) => p.ram);
+  const diskHist = history.slice(-20).map((p) => p.disk);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -120,8 +159,8 @@ export default function AdminMonitoringPage() {
             Monitoring &amp; Telegram Alerts
           </h2>
           <p className="mt-0.5 text-xs text-muted">
-            Prometheus live telemetry (auto-refreshes every 3s), Grafana dashboards, and alert
-            thresholds.
+            Prometheus live telemetry (auto-refreshes every 3s), historical time-series charts, and
+            alert thresholds.
           </p>
         </div>
 
@@ -200,6 +239,49 @@ export default function AdminMonitoringPage() {
             </p>
           </div>
         </div>
+      </section>
+
+      <section className="glass-card rounded-2xl p-6">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5">
+            <Activity className="h-4 w-4 text-accent" />
+            <div>
+              <h3 className="text-sm font-semibold text-primary">
+                Host Resource Utilization History
+              </h3>
+              <p className="text-[11px] text-muted">
+                Prometheus time-series + live 3s telemetry stream
+              </p>
+            </div>
+          </div>
+
+          <div className="inline-flex rounded-xl border border-white/[0.07] bg-canvas/80 p-1">
+            {ranges.map((r) => {
+              const active = range === r;
+              return (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => setRange(r)}
+                  className={`relative rounded-lg px-3 py-1 font-mono text-xs transition ${
+                    active ? "text-primary" : "text-muted hover:text-primary"
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="mon-range-pill"
+                      transition={{ type: "spring", duration: 0.28, bounce: 0 }}
+                      className="absolute inset-0 rounded-lg border border-white/10 bg-white/[0.08]"
+                    />
+                  )}
+                  <span className="relative z-10">{r}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <TelemetryChart points={history} />
       </section>
 
       <section className="glass-card rounded-2xl p-6">

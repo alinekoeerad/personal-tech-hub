@@ -128,6 +128,7 @@ func (s *Server) registerRoutes() {
 
 	if s.mon != nil {
 		s.mux.HandleFunc("GET /api/v1/admin/monitoring/overview", authHandler.RequireAdmin(s.mon.HandleOverview))
+		s.mux.HandleFunc("GET /api/v1/admin/monitoring/history", authHandler.RequireAdmin(s.mon.HandleHistory))
 		s.mux.HandleFunc("GET /api/v1/admin/monitoring/rules", authHandler.RequireAdmin(s.mon.HandleListRules))
 		s.mux.HandleFunc("PATCH /api/v1/admin/monitoring/rules/{metric}", authHandler.RequireAdmin(s.mon.HandleUpdateRule))
 	}
