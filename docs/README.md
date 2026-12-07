@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | ۱ | چشم‌انداز و تعریف محصول (Product Vision) | [01-product-vision.md](./01-product-vision.md) | تکمیل‌شده ✅ |
 | ۲ | کشف نیازمندی‌ها (Requirements Discovery) | [02-requirements.md](./02-requirements.md) | تکمیل‌شده ✅ |
-| ۳ | دامنه و نقشه راه MVP (Scope & MVP Roadmap) | `03-scope-and-mvp.md` | در حال انجام |
-| ۴ | معماری سیستم و انتخاب تکنولوژی (System Architecture) | `04-architecture.md` | در انتظار |
+| ۳ | دامنه و نقشه راه MVP (Scope & MVP Roadmap) | [03-scope-and-mvp.md](./03-scope-and-mvp.md) | تکمیل‌شده ✅ |
+| ۴ | معماری سیستم و انتخاب تکنولوژی (System Architecture) | `04-architecture.md` | در حال انجام |
 | ۵ | طراحی تجربه و رابط کاربری (UX/UI Design) | `05-ux-ui-design.md` | در انتظار |
 | ۶ | برنامه پیاده‌سازی، تست و استقرار (Implementation & Deployment) | `06-implementation-plan.md` | در انتظار |
