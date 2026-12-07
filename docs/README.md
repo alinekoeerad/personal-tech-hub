@@ -1,0 +1,14 @@
+# مستندات روند توسعه محصول — Personal Tech Hub
+
+این پوشه مرجع مکتوب تمامی مراحل طراحی و توسعه محصول **Personal Tech Hub** است. با پیشروی در هر فاز، خروجی آن مرحله در این مسیر ثبت و به‌روزرسانی می‌شود.
+
+## فهرست مراحل توسعه
+
+| فاز | عنوان مرحله | فایل مستند | وضعیت |
+| --- | --- | --- | --- |
+| ۱ | چشم‌انداز و تعریف محصول (Product Vision) | [01-product-vision.md](./01-product-vision.md) | در حال تکمیل |
+| ۲ | کشف نیازمندی‌ها (Requirements Discovery) | `02-requirements.md` | در انتظار |
+| ۳ | دامنه و نقشه راه MVP (Scope & MVP Roadmap) | `03-scope-and-mvp.md` | در انتظار |
+| ۴ | معماری سیستم و انتخاب تکنولوژی (System Architecture) | `04-architecture.md` | در انتظار |
+| ۵ | طراحی تجربه و رابط کاربری (UX/UI Design) | `05-ux-ui-design.md` | در انتظار |
+| ۶ | برنامه پیاده‌سازی، تست و استقرار (Implementation & Deployment) | `06-implementation-plan.md` | در انتظار |
