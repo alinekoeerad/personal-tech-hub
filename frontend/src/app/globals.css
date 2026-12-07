@@ -1,0 +1,23 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-canvas: #09090B;
+  --bg-surface: #111114;
+  --bg-elevated: #18181B;
+  --border: #27272A;
+  --text-primary: #FAFAFA;
+  --text-muted: #A1A1AA;
+  --accent: #3B82F6;
+  --status-healthy: #22C55E;
+  --status-warning: #F59E0B;
+  --status-critical: #EF4444;
+  --status-info: #38BDF8;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+}
