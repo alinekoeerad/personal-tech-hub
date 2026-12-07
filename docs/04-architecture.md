@@ -305,11 +305,13 @@ erDiagram
 ## ۵. معماری امنیت، شبکه و آماده استقرار (Security & Local-to-VPS Readiness)
 
 ### ۵.۱ جداسازی شبکه‌های Docker
+
 1. **`edge-net`:** فقط شامل `Traefik`، `Next.js`، `Go Core`، `MinIO` (فقط مسیر Presigned)، `Grafana` (فقط برای Admin پشت ForwardAuth) و Micro-Appهای مجاز.
 2. **`internal-net` (`internal: true` بدون دسترسی به اینترنت):** شامل `PostgreSQL`، `Redis`، `Docker Socket Proxy`، `Prometheus`، `cAdvisor` و `Node Exporter`. هیچ پورتی از این شبکه به بیرون اکسپوز نمی‌شود.
 3. **`apps-net`:** شبکه ایزوله برای Micro-Appها تا یک سرویس جانبی کرش‌کرده یا آسیب‌پذیر نتواند مستقیم به دیتابیس هسته یا MinIO متصل شود.
 
 ### ۵.۲ اصول کلیدی امنیتی
+
 - **Stealth Showcase:** صفحات عمومی Portfolio در Next.js به هیچ عنوان لینک یا اشاره‌ای به `/admin`، `/files` یا `/hub` ندارند.
 - **2FA و رمزنگاری:** ورود ادمین نیازمند TOTP 2FA است؛ رمزهای عبور با **Argon2id** هش می‌شوند و متغیرهای `service_secrets` پیش از ذخیره در PostgreSQL با **AES-256-GCM** رمزنگاری می‌گردند.
 - **محدودسازی Docker Socket:** کانتینر `Go Core` به `docker.sock` دسترسی مستقیم ندارد و فقط از طریق `Docker Socket Proxy` با مجوزهای مشخص (`CONTAINERS=1`, `INFO=1`, `IMAGES=1`, `ALLOW_START=1`, `ALLOW_STOP=1`, `ALLOW_RESTARTS=1`) کار می‌کند.
@@ -322,6 +324,7 @@ erDiagram
 ## ۶. هم‌افزایی با ایجنت آینده تست بار LLM (`k6 + Grafana`)
 
 با توجه به ایده ساخت ایجنت LLM برای تست بار وب‌سایت‌ها با `k6` و تحلیل نتایج در `Grafana`:
+
 - **Prometheus و Grafana در لایه Shared Observability هسته** قرار می‌گیرند تا هم پایش ۲۴/۷ سرور را انجام دهند و هم بدون تکرار سرویس و مصرف رم اضافی، خروجی تست‌های `k6` را نمایش دهند.
 - **k6** به‌صورت دیمون دائمی در هسته نصب نمی‌شود، بلکه در داخل **Micro-App ایجنت تست بار** (به‌صورت On-Demand هنگام اجرای تست) و همچنین در **CI/CD** استفاده می‌شود.
 - برای امنیت VPS، اجرای `k6` از داخل ایجنت پشت **Access Policy (فقط ادمین یا کاربران مجاز)**، سقف هم‌زمانی (Concurrency Cap) و **Target URL Whitelisting** قرار می‌گیرد تا از سوءاستفاده برای حمله به سایت‌های دیگر جلوگیری شود.
@@ -331,6 +334,7 @@ erDiagram
 ## ۷. ثبت تصمیمات معماری (Architecture Decision Records)
 
 ### `ADR-001`: جایگزینی ایمیج رسمی MinIO با `pgsty/silo`
+
 - **زمینه (Context):** شرکت MinIO نسخه متن‌باز خود را آرشیو کرد و ایمیج‌های رسمی آن از Docker Hub (`minio/minio`) حذف و در Quay.io (`401 Unauthorized`) محدود شدند.
 - **تصمیم (Decision):** استفاده از ایمیج `pgsty/silo:latest` به‌عنوان فورک متن‌باز، فعال و **Drop-in Replacement** کامل MinIO (سازگاری ۱۰۰٪ با API استاندارد S3، متغیرهای `MINIO_*`، کنسول وب و متریک‌های Prometheus).
 - **پیامد (Consequences):** از آنجا که بکند Go صرفاً از طریق پروتکل استاندارد S3 به لایه ذخیره‌سازی متصل می‌شود، هیچ وابستگی به فروشنده (Vendor Lock-in) ایجاد نمی‌شود و مهاجرت آتی به **RustFS**، **AWS S3**، **Cloudflare R2** یا **Arvan Object Storage** بدون تغییر کد و صرفاً با تغییر تنظیمات `.env` ممکن است.
