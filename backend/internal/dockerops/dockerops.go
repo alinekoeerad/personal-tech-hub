@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -130,6 +131,52 @@ func (c *Client) Action(ctx context.Context, containerName, action string) error
 		return fmt.Errorf("docker action %s failed (%d): %s", action, resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 	return nil
+}
+
+// PullAndRestart pulls the container's configured image and restarts it (Admin Level 3 Redeploy).
+func (c *Client) PullAndRestart(ctx context.Context, containerName string) (string, error) {
+	cleanName := strings.TrimPrefix(strings.TrimSpace(containerName), "/")
+	if cleanName == "" {
+		return "", errors.New("container_name is empty")
+	}
+	if protectedCoreContainers[cleanName] {
+		return "", fmt.Errorf("cannot redeploy protected core container %q from panel", cleanName)
+	}
+
+	containers, err := c.ListContainers(ctx)
+	if err != nil {
+		return "", err
+	}
+	var imageRef string
+	for _, ct := range containers {
+		if ct.Name == cleanName {
+			imageRef = ct.Image
+			break
+		}
+	}
+	if imageRef == "" {
+		return "", fmt.Errorf("container %q not found", cleanName)
+	}
+
+	pullURL := fmt.Sprintf("%s/images/create?fromImage=%s", c.baseURL, url.QueryEscape(imageRef))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, pullURL, nil)
+	if err != nil {
+		return "", err
+	}
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 2<<20))
+	_ = resp.Body.Close()
+
+	if resp.StatusCode >= 400 {
+		return "", fmt.Errorf("image pull failed with status %d", resp.StatusCode)
+	}
+	if err := c.Action(ctx, cleanName, "restart"); err != nil {
+		return "", err
+	}
+	return imageRef, nil
 }
 
 // Logs fetches recent container stdout/stderr lines and strips Docker's 8-byte stream framing.

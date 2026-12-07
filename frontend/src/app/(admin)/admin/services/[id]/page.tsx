@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, FormEvent } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -8,6 +8,7 @@ import {
   Play,
   Power,
   RefreshCw,
+  Rocket,
   RotateCw,
   Square,
   Trash2,
@@ -45,6 +46,18 @@ interface UserOption {
   role: string;
 }
 
+interface SecretMeta {
+  env_key: string;
+  updated_at: string;
+}
+
+interface QuotaRule {
+  subject_type: string;
+  rpm_limit: number;
+  daily_request_limit: number;
+  daily_token_limit: number;
+}
+
 export default function ServiceDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -52,21 +65,35 @@ export default function ServiceDetailPage() {
 
   const [service, setService] = useState<ServiceDetail | null>(null);
   const [users, setUsers] = useState<UserOption[]>([]);
-  const [tab, setTab] = useState<"logs" | "acl" | "overview">("logs");
+  const [tab, setTab] = useState<"logs" | "acl" | "quotas" | "secrets" | "overview">("logs");
   const [logs, setLogs] = useState<string[]>([]);
   const [filter, setFilter] = useState("");
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [selectedUserId, setSelectedUserId] = useState("");
+
+  const [secrets, setSecrets] = useState<SecretMeta[]>([]);
+  const [envKey, setEnvKey] = useState("");
+  const [envVal, setEnvVal] = useState("");
+
+  const [quotas, setQuotas] = useState<QuotaRule[]>([]);
+  const [quotaRole, setQuotaRole] = useState<"user" | "recruiter">("recruiter");
+  const [dailyLimit, setDailyLimit] = useState(50);
+
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function loadService() {
     try {
-      const [svcRes, usrRes] = await Promise.all([
+      const [svcRes, usrRes, secRes, qRes] = await Promise.all([
         apiFetch<{ service: ServiceDetail }>(`/api/v1/admin/services/${serviceId}`),
         apiFetch<{ users: UserOption[] }>("/api/v1/admin/users"),
+        apiFetch<{ secrets: SecretMeta[] }>(`/api/v1/admin/services/${serviceId}/secrets`),
+        apiFetch<{ quotas: QuotaRule[] }>(`/api/v1/admin/services/${serviceId}/quotas`),
       ]);
       setService(svcRes.service);
       setUsers(usrRes.users.filter((u) => u.role !== "admin"));
+      setSecrets(secRes.secrets);
+      setQuotas(qRes.quotas);
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
         router.push("/login");
@@ -83,7 +110,7 @@ export default function ServiceDetailPage() {
       );
       setLogs(res.lines || []);
     } catch {
-      // Container may be unlinked or stopped; keep existing state cleanly.
+      // Container may be unlinked or stopped.
     }
   }
 
@@ -101,10 +128,9 @@ export default function ServiceDetailPage() {
 
   async function runContainerAction(action: "start" | "stop" | "restart") {
     setError(null);
+    setStatusMsg(null);
     try {
-      await apiFetch(`/api/v1/admin/services/${serviceId}/container/${action}`, {
-        method: "POST",
-      });
+      await apiFetch(`/api/v1/admin/services/${serviceId}/container/${action}`, { method: "POST" });
       await loadService();
       await loadLogs();
     } catch (err) {
@@ -112,58 +138,82 @@ export default function ServiceDetailPage() {
     }
   }
 
-  async function toggleMaintenance() {
-    if (!service) return;
+  async function handleRedeploy() {
     setError(null);
+    setStatusMsg(null);
     try {
-      await apiFetch(`/api/v1/admin/services/${serviceId}`, {
-        method: "PATCH",
-        body: JSON.stringify({ maintenance_mode: !service.maintenance_mode }),
+      const res = await apiFetch<{ image: string }>(`/api/v1/admin/services/${serviceId}/redeploy`, {
+        method: "POST",
       });
+      setStatusMsg(`Pulled and restarted ${res.image}`);
       await loadService();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to toggle Kill Switch");
+      setError(err instanceof ApiError ? err.message : "Redeploy failed");
     }
   }
 
-  async function updateAccessMode(mode: string) {
+  async function toggleMaintenance() {
+    if (!service) return;
     setError(null);
-    try {
-      await apiFetch(`/api/v1/admin/services/${serviceId}`, {
-        method: "PATCH",
-        body: JSON.stringify({ access_mode: mode }),
-      });
-      await loadService();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to update access mode");
-    }
+    await apiFetch(`/api/v1/admin/services/${serviceId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ maintenance_mode: !service.maintenance_mode }),
+    });
+    await loadService();
+  }
+
+  async function updateAccessMode(mode: string) {
+    await apiFetch(`/api/v1/admin/services/${serviceId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ access_mode: mode }),
+    });
+    await loadService();
   }
 
   async function grantACL() {
     if (!selectedUserId) return;
-    setError(null);
-    try {
-      await apiFetch(`/api/v1/admin/services/${serviceId}/acl`, {
-        method: "POST",
-        body: JSON.stringify({ user_id: selectedUserId, permission: "execute" }),
-      });
-      setSelectedUserId("");
-      await loadService();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to grant access");
-    }
+    await apiFetch(`/api/v1/admin/services/${serviceId}/acl`, {
+      method: "POST",
+      body: JSON.stringify({ user_id: selectedUserId, permission: "execute" }),
+    });
+    setSelectedUserId("");
+    await loadService();
   }
 
   async function revokeACL(userId: string) {
+    await apiFetch(`/api/v1/admin/services/${serviceId}/acl/${userId}`, { method: "DELETE" });
+    await loadService();
+  }
+
+  async function saveSecret(e: FormEvent) {
+    e.preventDefault();
     setError(null);
-    try {
-      await apiFetch(`/api/v1/admin/services/${serviceId}/acl/${userId}`, {
-        method: "DELETE",
-      });
-      await loadService();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to revoke access");
-    }
+    await apiFetch(`/api/v1/admin/services/${serviceId}/secrets`, {
+      method: "PUT",
+      body: JSON.stringify({ env_key: envKey, value: envVal }),
+    });
+    setEnvKey("");
+    setEnvVal("");
+    await loadService();
+  }
+
+  async function deleteSecret(key: string) {
+    await apiFetch(`/api/v1/admin/services/${serviceId}/secrets/${key}`, { method: "DELETE" });
+    await loadService();
+  }
+
+  async function saveQuota(e: FormEvent) {
+    e.preventDefault();
+    await apiFetch(`/api/v1/admin/services/${serviceId}/quotas`, {
+      method: "POST",
+      body: JSON.stringify({
+        subject_type: quotaRole,
+        daily_request_limit: dailyLimit,
+        rpm_limit: 10,
+        daily_token_limit: 100000,
+      }),
+    });
+    await loadService();
   }
 
   async function deleteService() {
@@ -250,31 +300,50 @@ export default function ServiceDetailPage() {
                   <Square className="h-3.5 w-3.5" />
                   <span>Stop</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={handleRedeploy}
+                  className="inline-flex items-center gap-1 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white hover:opacity-90"
+                >
+                  <Rocket className="h-3.5 w-3.5" />
+                  <span>Pull &amp; Redeploy</span>
+                </button>
               </>
             )}
           </div>
         )}
       </header>
 
+      {statusMsg && (
+        <div className="mb-5 rounded-lg border border-healthy/40 bg-healthy/10 px-4 py-2.5 text-xs text-healthy">
+          {statusMsg}
+        </div>
+      )}
       {error && (
         <div className="mb-5 rounded-lg border border-critical/40 bg-critical/10 px-4 py-2.5 text-xs text-critical">
           {error}
         </div>
       )}
 
-      <div className="mb-5 flex gap-2 border-b border-border pb-3">
-        {(["logs", "acl", "overview"] as const).map((t) => (
+      <div className="mb-5 flex flex-wrap gap-2 border-b border-border pb-3">
+        {(
+          [
+            ["logs", "Live Logs"],
+            ["acl", "Access & ACL"],
+            ["quotas", "AI Quotas"],
+            ["secrets", "Env & Secrets"],
+            ["overview", "Overview"],
+          ] as const
+        ).map(([key, label]) => (
           <button
-            key={t}
+            key={key}
             type="button"
-            onClick={() => setTab(t)}
-            className={`rounded-lg px-3.5 py-1.5 text-xs font-medium capitalize transition ${
-              tab === t
-                ? "bg-elevated text-primary"
-                : "text-muted hover:bg-surface hover:text-primary"
+            onClick={() => setTab(key)}
+            className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+              tab === key ? "bg-elevated text-primary" : "text-muted hover:bg-surface hover:text-primary"
             }`}
           >
-            {t === "logs" ? "Live Logs" : t === "acl" ? "Access & ACL" : "Overview"}
+            {label}
           </button>
         ))}
       </div>
@@ -392,6 +461,97 @@ export default function ServiceDetailPage() {
                 </button>
               </div>
             )}
+          </div>
+        </section>
+      )}
+
+      {tab === "quotas" && (
+        <section className="space-y-5 rounded-xl border border-border bg-surface p-6">
+          <form onSubmit={saveQuota} className="grid gap-3 sm:grid-cols-3">
+            <select
+              value={quotaRole}
+              onChange={(e) => setQuotaRole(e.target.value as "user" | "recruiter")}
+              className="rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-primary focus:outline-none"
+            >
+              <option value="recruiter">Recruiter Pass</option>
+              <option value="user">Authorized User</option>
+            </select>
+            <input
+              type="number"
+              min={1}
+              value={dailyLimit}
+              onChange={(e) => setDailyLimit(parseInt(e.target.value || "50", 10))}
+              placeholder="Daily request limit"
+              className="rounded-lg border border-border bg-canvas px-3 py-2 font-mono text-xs text-primary focus:outline-none"
+            />
+            <button
+              type="submit"
+              className="rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:opacity-90"
+            >
+              Save AI Quota
+            </button>
+          </form>
+
+          <div className="space-y-2">
+            {quotas.map((q) => (
+              <div
+                key={q.subject_type}
+                className="flex items-center justify-between rounded-lg border border-border bg-canvas px-4 py-2.5 font-mono text-xs"
+              >
+                <span className="text-info">{q.subject_type}</span>
+                <span className="text-primary">{q.daily_request_limit} requests / day</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {tab === "secrets" && (
+        <section className="space-y-5 rounded-xl border border-border bg-surface p-6">
+          <p className="text-xs text-muted">
+            Values are encrypted with AES-256-GCM in PostgreSQL and never displayed in plaintext.
+          </p>
+          <form onSubmit={saveSecret} className="grid gap-3 sm:grid-cols-3">
+            <input
+              type="text"
+              required
+              value={envKey}
+              onChange={(e) => setEnvKey(e.target.value)}
+              placeholder="OPENAI_API_KEY"
+              className="rounded-lg border border-border bg-canvas px-3 py-2 font-mono text-xs text-primary focus:outline-none"
+            />
+            <input
+              type="password"
+              required
+              value={envVal}
+              onChange={(e) => setEnvVal(e.target.value)}
+              placeholder="Secret value"
+              className="rounded-lg border border-border bg-canvas px-3 py-2 font-mono text-xs text-primary focus:outline-none"
+            />
+            <button
+              type="submit"
+              className="rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:opacity-90"
+            >
+              Encrypt &amp; Save
+            </button>
+          </form>
+
+          <div className="space-y-2">
+            {secrets.map((s) => (
+              <div
+                key={s.env_key}
+                className="flex items-center justify-between rounded-lg border border-border bg-canvas px-4 py-2.5 font-mono text-xs"
+              >
+                <span className="text-primary">{s.env_key} = ••••••••</span>
+                <button
+                  type="button"
+                  onClick={() => deleteSecret(s.env_key)}
+                  className="text-critical hover:underline"
+                >
+                  Delete
+                </button>
+              </div>
+            ))}
           </div>
         </section>
       )}

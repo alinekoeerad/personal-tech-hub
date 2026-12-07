@@ -16,8 +16,10 @@ import (
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/config"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/dockerops"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/files"
+	"github.com/alinekoeerad/personal-tech-hub/backend/internal/hub"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/monitoring"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/ratelimit"
+	"github.com/alinekoeerad/personal-tech-hub/backend/internal/recruiter"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/services"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/settings"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/storage"
@@ -142,6 +144,23 @@ func (s *Server) registerRoutes() {
 	settingsHandler := settings.NewHandler(s.pool, s.logger)
 	s.mux.HandleFunc("GET /api/v1/admin/settings", authHandler.RequireAdmin(settingsHandler.HandleList))
 	s.mux.HandleFunc("PUT /api/v1/admin/settings/{key}", authHandler.RequireAdmin(settingsHandler.HandleUpdate))
+
+	recHandler := recruiter.NewHandler(s.pool, s.cfg, s.logger)
+	s.mux.HandleFunc("POST /api/v1/auth/recruiter-pass", authLimiter.Middleware(recHandler.HandleExchange))
+	s.mux.HandleFunc("GET /api/v1/admin/recruiter-passes", authHandler.RequireAdmin(recHandler.HandleAdminList))
+	s.mux.HandleFunc("POST /api/v1/admin/recruiter-passes", authHandler.RequireAdmin(recHandler.HandleAdminCreate))
+	s.mux.HandleFunc("POST /api/v1/admin/recruiter-passes/{id}/revoke", authHandler.RequireAdmin(recHandler.HandleAdminRevoke))
+
+	hubHandler := hub.NewHandler(s.pool, s.docker, s.cfg, s.logger)
+	s.mux.HandleFunc("GET /internal/auth/verify", hubHandler.HandleForwardAuth)
+	s.mux.HandleFunc("GET /api/v1/hub/verify", hubHandler.HandleForwardAuth)
+	s.mux.HandleFunc("GET /api/v1/hub/apps", hubHandler.HandlePortalApps)
+	s.mux.HandleFunc("GET /api/v1/admin/services/{id}/secrets", authHandler.RequireAdmin(hubHandler.HandleListSecrets))
+	s.mux.HandleFunc("PUT /api/v1/admin/services/{id}/secrets", authHandler.RequireAdmin(hubHandler.HandleUpsertSecret))
+	s.mux.HandleFunc("DELETE /api/v1/admin/services/{id}/secrets/{key}", authHandler.RequireAdmin(hubHandler.HandleDeleteSecret))
+	s.mux.HandleFunc("GET /api/v1/admin/services/{id}/quotas", authHandler.RequireAdmin(hubHandler.HandleListQuotas))
+	s.mux.HandleFunc("POST /api/v1/admin/services/{id}/quotas", authHandler.RequireAdmin(hubHandler.HandleUpsertQuota))
+	s.mux.HandleFunc("POST /api/v1/admin/services/{id}/redeploy", authHandler.RequireAdmin(hubHandler.HandleRedeploy))
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
@@ -151,7 +170,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	payload := healthResponse{
 		Status:    "ok",
 		Service:   "personal-tech-hub-core",
-		Version:   "1.0.0",
+		Version:   "2.0.0",
 		Env:       s.cfg.AppEnv,
 		Timestamp: time.Now().UTC().Format(time.RFC3339),
 	}

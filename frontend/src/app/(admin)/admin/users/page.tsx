@@ -3,7 +3,7 @@
 import { useEffect, useState, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, ShieldCheck, UserPlus } from "lucide-react";
+import { ArrowLeft, Copy, KeyRound, ShieldCheck, UserPlus } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
 
 interface UserSummary {
@@ -16,18 +16,36 @@ interface UserSummary {
   created_at: string;
 }
 
+interface RecruiterPass {
+  id: string;
+  label: string;
+  max_uses: number;
+  used_count: number;
+  expires_at?: string;
+  is_revoked: boolean;
+}
+
 export default function AdminUsersPage() {
   const router = useRouter();
   const [users, setUsers] = useState<UserSummary[]>([]);
+  const [passes, setPasses] = useState<RecruiterPass[]>([]);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [passLabel, setPassLabel] = useState("");
+  const [passMaxUses, setPassMaxUses] = useState(25);
+  const [passDays, setPassDays] = useState(14);
+  const [newPassPath, setNewPassPath] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   async function loadUsers() {
     try {
-      const res = await apiFetch<{ users: UserSummary[] }>("/api/v1/admin/users");
-      setUsers(res.users);
+      const [uRes, pRes] = await Promise.all([
+        apiFetch<{ users: UserSummary[] }>("/api/v1/admin/users"),
+        apiFetch<{ passes: RecruiterPass[] }>("/api/v1/admin/recruiter-passes"),
+      ]);
+      setUsers(uRes.users);
+      setPasses(pRes.passes);
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
         router.push("/login");
@@ -57,6 +75,31 @@ export default function AdminUsersPage() {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to create user");
     }
+  }
+
+  async function handleCreatePass(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      const res = await apiFetch<{ path: string }>("/api/v1/admin/recruiter-passes", {
+        method: "POST",
+        body: JSON.stringify({
+          label: passLabel,
+          max_uses: passMaxUses,
+          valid_days: passDays,
+        }),
+      });
+      setNewPassPath(res.path);
+      setPassLabel("");
+      await loadUsers();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to create Recruiter Pass");
+    }
+  }
+
+  async function revokePass(id: string) {
+    await apiFetch(`/api/v1/admin/recruiter-passes/${id}/revoke`, { method: "POST" });
+    await loadUsers();
   }
 
   async function toggleActive(u: UserSummary) {
@@ -96,9 +139,9 @@ export default function AdminUsersPage() {
             <span>Admin</span>
           </Link>
           <div>
-            <h1 className="text-lg font-semibold text-primary">Users &amp; Access Provisioning</h1>
+            <h1 className="text-lg font-semibold text-primary">Users &amp; Recruiter Passes</h1>
             <p className="text-xs text-muted">
-              No public sign-up — accounts are provisioned exclusively by Admin.
+              No public sign-up — manage authorized accounts and resume Recruiter Pass links.
             </p>
           </div>
         </div>
@@ -143,7 +186,7 @@ export default function AdminUsersPage() {
         </form>
       </section>
 
-      <section className="overflow-hidden rounded-xl border border-border bg-surface">
+      <section className="mb-8 overflow-hidden rounded-xl border border-border bg-surface">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-border bg-elevated/60 text-xs text-muted">
             <tr>
@@ -216,6 +259,90 @@ export default function AdminUsersPage() {
             )}
           </tbody>
         </table>
+      </section>
+
+      <section className="rounded-xl border border-border bg-surface p-5">
+        <div className="mb-4 flex items-center gap-2">
+          <KeyRound className="h-4 w-4 text-accent" />
+          <h2 className="text-sm font-medium text-primary">Recruiter Passes (Resume Links)</h2>
+        </div>
+
+        <form onSubmit={handleCreatePass} className="mb-5 grid gap-3 sm:grid-cols-4">
+          <input
+            type="text"
+            required
+            value={passLabel}
+            onChange={(e) => setPassLabel(e.target.value)}
+            placeholder="Label (e.g. Resume-PDF-2026)"
+            className="rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-primary placeholder:text-muted/60 focus:border-accent focus:outline-none"
+          />
+          <input
+            type="number"
+            min={1}
+            value={passMaxUses}
+            onChange={(e) => setPassMaxUses(parseInt(e.target.value || "25", 10))}
+            placeholder="Max uses"
+            className="rounded-lg border border-border bg-canvas px-3 py-2 font-mono text-xs text-primary focus:border-accent focus:outline-none"
+          />
+          <input
+            type="number"
+            min={1}
+            value={passDays}
+            onChange={(e) => setPassDays(parseInt(e.target.value || "14", 10))}
+            placeholder="Valid days"
+            className="rounded-lg border border-border bg-canvas px-3 py-2 font-mono text-xs text-primary focus:border-accent focus:outline-none"
+          />
+          <button
+            type="submit"
+            className="rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:opacity-90"
+          >
+            Generate Pass Link
+          </button>
+        </form>
+
+        {newPassPath && (
+          <div className="mb-4 flex items-center justify-between rounded-lg border border-healthy/40 bg-healthy/10 px-4 py-2.5 text-xs">
+            <span className="font-mono text-healthy">
+              One-time Pass URL: {typeof window !== "undefined" ? window.location.origin : ""}
+              {newPassPath}
+            </span>
+            <button
+              type="button"
+              onClick={() => navigator.clipboard.writeText(`${window.location.origin}${newPassPath}`)}
+              className="inline-flex items-center gap-1 rounded border border-healthy/40 px-2.5 py-1 text-healthy"
+            >
+              <Copy className="h-3 w-3" />
+              Copy
+            </button>
+          </div>
+        )}
+
+        <div className="space-y-2">
+          {passes.map((p) => (
+            <div
+              key={p.id}
+              className="flex items-center justify-between rounded-lg border border-border bg-canvas px-4 py-2.5 text-xs"
+            >
+              <div>
+                <span className="font-medium text-primary">{p.label}</span>
+                <span className="ml-3 font-mono text-muted">
+                  Uses: {p.used_count}/{p.max_uses}
+                </span>
+              </div>
+              {p.is_revoked ? (
+                <span className="font-mono text-critical">Revoked</span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => revokePass(p.id)}
+                  className="rounded border border-critical/40 bg-critical/10 px-2.5 py-1 text-critical hover:bg-critical/20"
+                >
+                  Revoke
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
       </section>
     </main>
   );

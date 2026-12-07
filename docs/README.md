@@ -12,3 +12,4 @@
 | ۴ | معماری سیستم و انتخاب تکنولوژی (System Architecture) | [04-architecture.md](./04-architecture.md) | تکمیل‌شده ✅ |
 | ۵ | طراحی تجربه و رابط کاربری (UX/UI Design) | [05-ux-ui-design.md](./05-ux-ui-design.md) | تکمیل‌شده ✅ |
 | ۶ | برنامه پیاده‌سازی، تست و استقرار (Implementation & Deployment) | [06-implementation-plan.md](./06-implementation-plan.md) | تکمیل‌شده ✅ |
+| ۷ | راهنمای استقرار روی VPS (Production Deployment Guide) | [07-deployment-guide.md](./07-deployment-guide.md) | تکمیل‌شده ✅ |
