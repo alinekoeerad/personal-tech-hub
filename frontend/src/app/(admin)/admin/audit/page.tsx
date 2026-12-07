@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
-import { ArrowLeft, ScrollText } from "lucide-react";
+import { ScrollText, Search } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
 
 interface AuditLog {
@@ -43,91 +42,96 @@ export default function AdminAuditPage() {
   }, []);
 
   return (
-    <main className="mx-auto min-h-screen max-w-6xl px-6 py-10">
-      <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
-        <div className="flex items-center gap-3">
-          <Link
-            href="/admin"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-muted hover:text-primary"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Admin</span>
-          </Link>
-          <div>
-            <h1 className="text-lg font-semibold text-primary">Audit Logs</h1>
-            <p className="text-xs text-muted">
-              Immutable security, file download, and infrastructure activity trail.
-            </p>
-          </div>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-semibold tracking-tight text-primary">
+            Security Audit Trail
+          </h2>
+          <p className="mt-0.5 text-xs text-muted">
+            Immutable authentication, file download, and container lifecycle events.
+          </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <input
-            type="text"
-            value={actionFilter}
-            onChange={(e) => setActionFilter(e.target.value)}
-            placeholder="Filter action (e.g. FILE, LOGIN)..."
-            className="rounded-lg border border-border bg-surface px-3 py-1.5 font-mono text-xs text-primary placeholder:text-muted/60 focus:border-accent focus:outline-none"
-          />
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            loadLogs(actionFilter);
+          }}
+          className="flex items-center gap-2"
+        >
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+            <input
+              type="text"
+              value={actionFilter}
+              onChange={(e) => setActionFilter(e.target.value)}
+              placeholder="Filter action (FILE, LOGIN...)"
+              className="input-field w-56 py-1.5 pl-8 font-mono text-xs"
+            />
+          </div>
           <button
-            type="button"
-            onClick={() => loadLogs(actionFilter)}
-            className="rounded-lg bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90"
+            type="submit"
+            className="btn-press rounded-xl bg-accent px-3.5 py-2 text-xs font-medium text-white hover:bg-accent/90"
           >
             Filter
           </button>
-        </div>
-      </header>
+        </form>
+      </div>
 
-      <section className="overflow-hidden rounded-xl border border-border bg-surface">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-border bg-elevated/60 text-xs text-muted">
-            <tr>
-              <th className="px-4 py-3 font-medium">Time</th>
-              <th className="px-4 py-3 font-medium">Actor</th>
-              <th className="px-4 py-3 font-medium">Action</th>
-              <th className="px-4 py-3 font-medium">Target</th>
-              <th className="px-4 py-3 font-medium">IP</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {loading ? (
+      <section className="glass-card overflow-hidden rounded-2xl">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-white/[0.07] bg-white/[0.02] text-muted">
               <tr>
-                <td colSpan={5} className="px-4 py-6 text-center text-xs text-muted">
-                  Loading audit logs...
-                </td>
+                <th className="px-4 py-3 font-medium">Timestamp</th>
+                <th className="px-4 py-3 font-medium">Actor</th>
+                <th className="px-4 py-3 font-medium">Action</th>
+                <th className="px-4 py-3 font-medium">Target</th>
+                <th className="px-4 py-3 font-medium">IP</th>
               </tr>
-            ) : logs.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-xs text-muted">
-                  <ScrollText className="mx-auto mb-2 h-5 w-5 text-muted" />
-                  No matching audit logs found.
-                </td>
-              </tr>
-            ) : (
-              logs.map((l) => (
-                <tr key={l.id} className="hover:bg-elevated/40">
-                  <td className="px-4 py-3 font-mono text-xs text-muted">
-                    {new Date(l.created_at).toLocaleString()}
+            </thead>
+            <tbody className="divide-y divide-white/[0.05]">
+              {loading ? (
+                <tr>
+                  <td colSpan={5} className="px-4 py-8 text-center text-muted">
+                    Loading audit logs...
                   </td>
-                  <td className="px-4 py-3 font-mono text-xs text-primary">
-                    {l.actor_email || l.actor_type}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="rounded border border-border bg-canvas px-2 py-0.5 font-mono text-[11px] text-info">
-                      {l.action}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs text-muted">
-                    {l.target_type ? `${l.target_type}:${l.target_id.slice(0, 8)}` : "—"}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs text-muted">{l.ip_address || "—"}</td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+              ) : logs.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-4 py-10 text-center text-muted">
+                    <ScrollText className="mx-auto mb-2 h-5 w-5 text-muted" />
+                    No matching audit logs found.
+                  </td>
+                </tr>
+              ) : (
+                logs.map((l) => (
+                  <tr key={l.id} className="transition hover:bg-white/[0.02]">
+                    <td className="whitespace-nowrap px-4 py-3 font-mono text-muted tabular-nums">
+                      {new Date(l.created_at).toLocaleString()}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-primary">
+                      {l.actor_email || l.actor_type}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="rounded-md border border-white/10 bg-canvas px-2 py-0.5 font-mono text-[11px] text-info">
+                        {l.action}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 font-mono text-muted">
+                      {l.target_type} {l.target_id ? `· ${l.target_id.slice(0, 8)}` : ""}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-muted tabular-nums">
+                      {l.ip_address || "-"}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </section>
-    </main>
+    </div>
   );
 }

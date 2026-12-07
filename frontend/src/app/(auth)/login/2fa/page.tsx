@@ -2,7 +2,9 @@
 
 import { Suspense, useEffect, useState, FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, Copy, KeyRound, ShieldCheck } from "lucide-react";
+import { motion } from "motion/react";
+import { QRCodeSVG } from "qrcode.react";
+import { Check, Copy, Download, KeyRound, ShieldCheck } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
 
 interface SetupResponse {
@@ -27,6 +29,7 @@ function TwoFactorContent() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [secretCopied, setSecretCopied] = useState(false);
 
   useEffect(() => {
     if (!isSetup) return;
@@ -70,79 +73,131 @@ function TwoFactorContent() {
     setTimeout(() => setCopied(false), 2000);
   }
 
+  function downloadRecoveryCodes() {
+    if (!recoveryCodes) return;
+    const blob = new Blob([recoveryCodes.join("\n") + "\n"], { type: "text/plain" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "personal-tech-hub-recovery-codes.txt";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   if (recoveryCodes) {
     return (
-      <div className="w-full max-w-md rounded-xl border border-border bg-surface p-6 shadow-2xl">
-        <div className="mb-4 flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-healthy/40 bg-healthy/10">
-            <ShieldCheck className="h-4 w-4 text-healthy" />
+      <motion.div
+        initial={{ opacity: 0, y: 12, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ type: "spring", duration: 0.35, bounce: 0 }}
+        className="glass-panel w-full max-w-md rounded-2xl p-7"
+      >
+        <div className="mb-5 flex items-center gap-3.5">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-healthy/30 bg-healthy/15 text-healthy">
+            <ShieldCheck className="h-4 w-4" />
           </div>
           <div>
-            <h1 className="text-base font-semibold text-primary">Save Your Recovery Codes</h1>
+            <h1 className="text-base font-semibold tracking-tight text-primary">
+              Save Your Recovery Codes
+            </h1>
             <p className="text-xs text-muted">
               Each code can be used once if you lose your authenticator app.
             </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 rounded-lg border border-border bg-canvas p-4 font-mono text-xs text-primary">
+        <div className="grid grid-cols-2 gap-2 rounded-xl border border-white/[0.08] bg-canvas/80 p-4 font-mono text-xs text-primary">
           {recoveryCodes.map((rc) => (
-            <div key={rc} className="rounded bg-elevated px-2.5 py-1.5 text-center">
+            <div key={rc} className="rounded-lg border border-white/[0.05] bg-elevated px-2.5 py-2 text-center">
               {rc}
             </div>
           ))}
         </div>
 
-        <div className="mt-5 flex gap-3">
+        <div className="mt-5 flex flex-wrap gap-2.5">
           <button
             type="button"
             onClick={copyRecoveryCodes}
-            className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg border border-border bg-elevated px-3 py-2 text-xs font-medium text-primary hover:bg-border/60"
+            className="btn-press inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2.5 text-xs font-medium text-primary hover:bg-white/[0.1]"
           >
             {copied ? <Check className="h-3.5 w-3.5 text-healthy" /> : <Copy className="h-3.5 w-3.5" />}
             <span>{copied ? "Copied" : "Copy All"}</span>
           </button>
           <button
             type="button"
+            onClick={downloadRecoveryCodes}
+            className="btn-press inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-3.5 py-2.5 text-xs font-medium text-primary hover:bg-white/[0.1]"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>.TXT</span>
+          </button>
+          <button
+            type="button"
             onClick={() => router.push("/admin")}
-            className="flex-1 rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:opacity-90"
+            className="btn-press w-full rounded-xl bg-accent px-4 py-2.5 text-xs font-medium text-white hover:bg-accent/90"
           >
             Continue to Command Center
           </button>
         </div>
-      </div>
+      </motion.div>
     );
   }
 
   return (
-    <div className="w-full max-w-md rounded-xl border border-border bg-surface p-6 shadow-2xl">
-      <div className="mb-6 flex items-center gap-3">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-canvas">
-          <KeyRound className="h-4 w-4 text-accent" />
+    <motion.div
+      initial={{ opacity: 0, y: 12, scale: 0.98 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ type: "spring", duration: 0.35, bounce: 0 }}
+      className="glass-panel w-full max-w-md rounded-2xl p-7"
+    >
+      <div className="mb-6 flex items-center gap-3.5">
+        <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent">
+          <KeyRound className="h-4 w-4" />
         </div>
         <div>
-          <h1 className="text-base font-semibold text-primary">
+          <h1 className="text-base font-semibold tracking-tight text-primary">
             {isSetup ? "Enable Admin 2FA" : "Two-Factor Verification"}
           </h1>
           <p className="text-xs text-muted">
             {isSetup
-              ? "Add this secret key to your Authenticator app, then enter the 6-digit code."
-              : "Enter your 6-digit Authenticator code or a one-time recovery code."}
+              ? "Scan the QR code with your Authenticator app, then verify."
+              : "Enter your 6-digit Authenticator code or a recovery code."}
           </p>
         </div>
       </div>
 
       {isSetup && setupData && (
-        <div className="mb-5 space-y-2 rounded-lg border border-border bg-canvas p-3.5 text-xs">
-          <p className="text-muted">TOTP Secret Key:</p>
-          <p className="break-all font-mono text-sm font-medium text-primary">{setupData.secret}</p>
-          <p className="pt-1 text-muted">otpauth URI:</p>
-          <p className="break-all font-mono text-[11px] text-info">{setupData.otpauth_url}</p>
+        <div className="mb-5 space-y-4 rounded-xl border border-white/[0.08] bg-canvas/80 p-4">
+          <div className="flex justify-center">
+            <div className="rounded-xl bg-white p-3 shadow-md">
+              <QRCodeSVG value={setupData.otpauth_url} size={168} level="M" />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.07] bg-elevated px-3 py-2">
+            <div className="min-w-0">
+              <p className="text-[10px] uppercase tracking-wider text-muted">Manual Key</p>
+              <p className="truncate font-mono text-xs font-medium text-primary">
+                {setupData.secret}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard.writeText(setupData.secret);
+                setSecretCopied(true);
+                setTimeout(() => setSecretCopied(false), 1800);
+              }}
+              className="btn-press shrink-0 rounded-lg border border-white/10 bg-canvas px-2.5 py-1.5 text-[11px] text-muted hover:text-primary"
+            >
+              {secretCopied ? "Copied" : "Copy"}
+            </button>
+          </div>
         </div>
       )}
 
       {error && (
-        <div className="mb-4 rounded-lg border border-critical/40 bg-critical/10 px-3 py-2 text-xs text-critical">
+        <div className="mb-4 rounded-xl border border-critical/30 bg-critical/10 px-3.5 py-2.5 text-xs text-critical">
           {error}
         </div>
       )}
@@ -156,17 +211,18 @@ function TwoFactorContent() {
             id="code"
             type="text"
             required
+            autoFocus
             value={code}
             onChange={(e) => setCode(e.target.value)}
             placeholder={useRecovery ? "ABCD-EFGH" : "123456"}
-            className="w-full rounded-lg border border-border bg-canvas px-3 py-2 font-mono text-sm text-primary placeholder:text-muted/60 focus:border-accent focus:outline-none"
+            className="input-field font-mono tracking-wider"
           />
         </div>
 
         <button
           type="submit"
           disabled={loading}
-          className="w-full rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-60"
+          className="btn-press w-full rounded-xl bg-accent px-4 py-2.5 text-sm font-medium text-white hover:bg-accent/90 disabled:opacity-60"
         >
           {loading ? "Verifying..." : isSetup ? "Enable 2FA & Generate Recovery Codes" : "Verify"}
         </button>
@@ -180,18 +236,18 @@ function TwoFactorContent() {
             setCode("");
             setError(null);
           }}
-          className="mt-4 w-full text-center text-xs text-muted hover:text-primary"
+          className="mt-4 w-full text-center text-xs text-muted transition hover:text-primary"
         >
           {useRecovery ? "Use 6-digit Authenticator code instead" : "Use a one-time recovery code"}
         </button>
       )}
-    </div>
+    </motion.div>
   );
 }
 
 export default function TwoFactorPage() {
   return (
-    <main className="flex min-h-screen items-center justify-center px-4">
+    <main className="flex min-h-screen items-center justify-center px-4 py-10">
       <Suspense fallback={<div className="text-xs text-muted">Loading 2FA...</div>}>
         <TwoFactorContent />
       </Suspense>

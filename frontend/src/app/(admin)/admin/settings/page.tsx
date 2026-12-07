@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
-import { ArrowLeft, Database, Download, Save } from "lucide-react";
+import { Database, Download, Save } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
+import { StatusPill, stateToVariant } from "@/components/ui/StatusPill";
+import { useToast } from "@/components/ui/ToastProvider";
 
 interface BackupRun {
   id: string;
@@ -20,13 +21,18 @@ interface SettingItem {
   category: string;
 }
 
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 export default function AdminSettingsPage() {
   const router = useRouter();
+  const toast = useToast();
   const [tgInterval, setTgInterval] = useState(30);
   const [retentionDays, setRetentionDays] = useState(180);
   const [backups, setBackups] = useState<BackupRun[]>([]);
-  const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [runningBackup, setRunningBackup] = useState(false);
 
   async function loadAll() {
@@ -49,7 +55,7 @@ export default function AdminSettingsPage() {
         router.push("/login");
         return;
       }
-      setError("Failed to load settings");
+      toast.error("Failed to load settings");
     }
   }
 
@@ -58,8 +64,6 @@ export default function AdminSettingsPage() {
   }, []);
 
   async function saveSettings() {
-    setError(null);
-    setMessage(null);
     try {
       await Promise.all([
         apiFetch("/api/v1/admin/settings/telegram_report_interval_minutes", {
@@ -71,148 +75,120 @@ export default function AdminSettingsPage() {
           body: JSON.stringify({ value: retentionDays, category: "security" }),
         }),
       ]);
-      setMessage("Platform settings saved.");
+      toast.success("Platform settings saved.");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to save settings");
+      toast.error(err instanceof ApiError ? err.message : "Failed to save settings");
     }
   }
 
   async function runBackupNow() {
-    setError(null);
-    setMessage(null);
     setRunningBackup(true);
     try {
       await apiFetch("/api/v1/admin/backups/run", { method: "POST" });
-      setMessage("Database backup created and stored in S3/Silo.");
+      toast.success("Database backup created and stored in S3/Silo.");
       await loadAll();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Backup failed");
+      toast.error(err instanceof ApiError ? err.message : "Backup failed");
     } finally {
       setRunningBackup(false);
     }
   }
 
   return (
-    <main className="mx-auto min-h-screen max-w-4xl px-6 py-10">
-      <header className="mb-8 flex items-center justify-between border-b border-border pb-5">
-        <div className="flex items-center gap-3">
-          <Link
-            href="/admin"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-muted hover:text-primary"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Admin</span>
-          </Link>
-          <div>
-            <h1 className="text-lg font-semibold text-primary">Platform Settings &amp; Backups</h1>
-            <p className="text-xs text-muted">
-              Telegram reporting interval, audit retention policy, and S3 database backups.
-            </p>
-          </div>
-        </div>
-      </header>
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-xl font-semibold tracking-tight text-primary">
+          Platform Settings &amp; Backups
+        </h2>
+        <p className="mt-0.5 text-xs text-muted">
+          Telegram reporting interval, audit retention policy, and encrypted S3 database backups.
+        </p>
+      </div>
 
-      {message && (
-        <div className="mb-6 rounded-lg border border-healthy/40 bg-healthy/10 px-4 py-2.5 text-xs text-healthy">
-          {message}
-        </div>
-      )}
-      {error && (
-        <div className="mb-6 rounded-lg border border-critical/40 bg-critical/10 px-4 py-2.5 text-xs text-critical">
-          {error}
-        </div>
-      )}
-
-      <section className="mb-8 rounded-xl border border-border bg-surface p-6">
-        <h2 className="mb-4 text-sm font-medium text-primary">Operational Policies</h2>
+      <section className="glass-card rounded-2xl p-6">
+        <h3 className="mb-4 text-sm font-semibold text-primary">Telemetry &amp; Retention</h3>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="mb-1.5 block text-xs text-muted">
-              Telegram Health Report Interval (minutes)
+            <label className="mb-1.5 block text-xs font-medium text-muted">
+              Telegram Report Interval (minutes)
             </label>
             <input
               type="number"
-              min={0}
+              min={5}
               value={tgInterval}
-              onChange={(e) => setTgInterval(parseInt(e.target.value || "30", 10))}
-              className="w-full rounded-lg border border-border bg-canvas px-3 py-2 font-mono text-xs text-primary focus:border-accent focus:outline-none"
+              onChange={(e) => setTgInterval(Number(e.target.value))}
+              className="input-field py-2 font-mono text-xs"
             />
           </div>
           <div>
-            <label className="mb-1.5 block text-xs text-muted">
+            <label className="mb-1.5 block text-xs font-medium text-muted">
               Audit Log Retention (days)
             </label>
             <input
               type="number"
-              min={30}
+              min={7}
               value={retentionDays}
-              onChange={(e) => setRetentionDays(parseInt(e.target.value || "180", 10))}
-              className="w-full rounded-lg border border-border bg-canvas px-3 py-2 font-mono text-xs text-primary focus:border-accent focus:outline-none"
+              onChange={(e) => setRetentionDays(Number(e.target.value))}
+              className="input-field py-2 font-mono text-xs"
             />
           </div>
         </div>
         <button
           type="button"
           onClick={saveSettings}
-          className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:opacity-90"
+          className="btn-press mt-4 inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent/90"
         >
           <Save className="h-3.5 w-3.5" />
           <span>Save Settings</span>
         </button>
       </section>
 
-      <section className="rounded-xl border border-border bg-surface p-6">
-        <div className="mb-4 flex items-center justify-between">
-          <div className="flex items-center gap-2">
+      <section className="glass-card rounded-2xl p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
             <Database className="h-4 w-4 text-accent" />
-            <h2 className="text-sm font-medium text-primary">Automated &amp; Manual Backups</h2>
+            <h3 className="text-sm font-semibold text-primary">Database Backups (S3 / Silo)</h3>
           </div>
           <button
             type="button"
             disabled={runningBackup}
             onClick={runBackupNow}
-            className="rounded-lg bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60"
+            className="btn-press rounded-xl border border-accent/30 bg-accent/15 px-3.5 py-1.5 text-xs font-medium text-accent hover:bg-accent/25 disabled:opacity-60"
           >
             {runningBackup ? "Running Backup..." : "Run Backup Now"}
           </button>
         </div>
 
-        <div className="space-y-2.5">
-          {backups.length === 0 ? (
-            <p className="text-xs text-muted">No backups created yet.</p>
-          ) : (
-            backups.map((b) => (
+        {backups.length === 0 ? (
+          <p className="text-xs text-muted">No backups recorded yet.</p>
+        ) : (
+          <div className="space-y-2.5">
+            {backups.map((b) => (
               <div
                 key={b.id}
-                className="flex items-center justify-between rounded-lg border border-border bg-canvas px-4 py-3 text-xs"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-canvas/60 px-4 py-3 text-xs"
               >
                 <div>
-                  <span className="font-mono text-primary">{b.backup_type}</span>
-                  <span
-                    className={`ml-2 font-mono ${
-                      b.status === "success" ? "text-healthy" : "text-critical"
-                    }`}
-                  >
-                    {b.status}
-                  </span>
-                  <p className="mt-0.5 font-mono text-[11px] text-muted">
-                    {new Date(b.created_at).toLocaleString()} · {b.size_bytes} B
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono font-semibold text-primary">{b.backup_type}</span>
+                    <StatusPill label={b.status} variant={stateToVariant(b.status)} />
+                  </div>
+                  <p className="mt-1 font-mono text-[11px] text-muted tabular-nums">
+                    {formatBytes(b.size_bytes)} · {new Date(b.created_at).toLocaleString()}
                   </p>
                 </div>
-                {b.status === "success" && (
-                  <a
-                    href={`/api/v1/admin/backups/${b.id}/download`}
-                    className="inline-flex items-center gap-1 rounded border border-border bg-surface px-3 py-1.5 text-xs text-primary hover:bg-elevated"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    <span>Download</span>
-                  </a>
-                )}
+                <a
+                  href={`/api/v1/admin/backups/${b.id}/download`}
+                  className="btn-press inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs text-primary hover:bg-white/[0.08]"
+                >
+                  <Download className="h-3.5 w-3.5 text-accent" />
+                  <span>Download .gz</span>
+                </a>
               </div>
-            ))
-          )}
-        </div>
+            ))}
+          </div>
+        )}
       </section>
-    </main>
+    </div>
   );
 }

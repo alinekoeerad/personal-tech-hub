@@ -2,7 +2,8 @@
 
 import { useState, FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Lock } from "lucide-react";
+import { motion } from "motion/react";
+import { Eye, EyeOff, Lock } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
 
 interface LoginResponse {
@@ -14,6 +15,7 @@ export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -38,7 +40,7 @@ export default function LoginPage() {
       if (res.user?.role === "admin") {
         router.push("/admin");
       } else {
-        router.push("/portal/files");
+        router.push("/portal/apps");
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Unable to sign in");
@@ -49,19 +51,24 @@ export default function LoginPage() {
 
   return (
     <main className="flex min-h-screen items-center justify-center px-4">
-      <div className="w-full max-w-sm rounded-xl border border-border bg-surface p-6 shadow-2xl">
-        <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-canvas">
-            <Lock className="h-4 w-4 text-accent" />
+      <motion.div
+        initial={{ opacity: 0, y: 12, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ type: "spring", duration: 0.38, bounce: 0 }}
+        className="glass-panel w-full max-w-sm rounded-2xl p-7"
+      >
+        <div className="mb-6 flex items-center gap-3.5">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent">
+            <Lock className="h-4 w-4" />
           </div>
           <div>
-            <h1 className="text-base font-semibold text-primary">Sign In</h1>
+            <h1 className="text-base font-semibold tracking-tight text-primary">Sign In</h1>
             <p className="text-xs text-muted">Authorized accounts only</p>
           </div>
         </div>
 
         {error && (
-          <div className="mb-4 rounded-lg border border-critical/40 bg-critical/10 px-3 py-2 text-xs text-critical">
+          <div className="mb-4 rounded-xl border border-critical/30 bg-critical/10 px-3.5 py-2.5 text-xs text-critical">
             {error}
           </div>
         )}
@@ -75,10 +82,11 @@ export default function LoginPage() {
               id="email"
               type="email"
               required
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="admin@localhost"
-              className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-primary placeholder:text-muted/60 focus:border-accent focus:outline-none"
+              className="input-field"
             />
           </div>
 
@@ -86,26 +94,37 @@ export default function LoginPage() {
             <label htmlFor="password" className="block text-xs font-medium text-muted">
               Password
             </label>
-            <input
-              id="password"
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••••••"
-              className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-primary placeholder:text-muted/60 focus:border-accent focus:outline-none"
-            />
+            <div className="relative">
+              <input
+                id="password"
+                type={showPassword ? "text" : "password"}
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••••••"
+                className="input-field pr-10"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted transition hover:text-primary"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+            className="btn-press w-full rounded-xl bg-accent px-4 py-2.5 text-sm font-medium text-white hover:bg-accent/90 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {loading ? "Signing in..." : "Continue"}
           </button>
         </form>
-      </div>
+      </motion.div>
     </main>
   );
 }

@@ -1,21 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
-import {
-  Activity,
-  FileText,
-  FolderOpen,
-  LayoutDashboard,
-  LogOut,
-  ScrollText,
-  Server,
-  Settings,
-  ShieldCheck,
-  Users,
-} from "lucide-react";
-import { apiFetch, AuthUser } from "@/lib/api";
+import { ArrowRight, Cpu, HardDrive, MemoryStick, Server } from "lucide-react";
+import { apiFetch } from "@/lib/api";
+import { Sparkline } from "@/components/ui/Sparkline";
+import { StatusPill, stateToVariant } from "@/components/ui/StatusPill";
 
 interface OverviewMetrics {
   cpu_percent: number;
@@ -42,25 +32,15 @@ interface AuditSummary {
   created_at: string;
 }
 
-const navItems = [
-  { label: "Overview", href: "/admin", icon: LayoutDashboard, active: true },
-  { label: "Services", href: "/admin/services", icon: Server, active: false },
-  { label: "File Server", href: "/admin/files", icon: FolderOpen, active: false },
-  { label: "Users & Pass", href: "/admin/users", icon: Users, active: false },
-  { label: "Monitoring", href: "/admin/monitoring", icon: Activity, active: false },
-  { label: "Audit Logs", href: "/admin/audit", icon: ScrollText, active: false },
-  { label: "Content CMS", href: "/admin/content", icon: FileText, active: false },
-  { label: "Settings", href: "/admin/settings", icon: Settings, active: false },
-];
-
 export default function AdminDashboardPage() {
-  const router = useRouter();
-  const [user, setUser] = useState<AuthUser | null>(null);
   const [overview, setOverview] = useState<OverviewMetrics | null>(null);
   const [tgConfigured, setTgConfigured] = useState(false);
   const [services, setServices] = useState<ServiceSummary[]>([]);
   const [logs, setLogs] = useState<AuditSummary[]>([]);
   const [lastUpdated, setLastUpdated] = useState<string>("");
+  const [cpuHist, setCpuHist] = useState<number[]>([]);
+  const [ramHist, setRamHist] = useState<number[]>([]);
+  const [diskHist, setDiskHist] = useState<number[]>([]);
 
   async function refreshDashboard() {
     try {
@@ -69,195 +49,189 @@ export default function AdminDashboardPage() {
           "/api/v1/admin/monitoring/overview"
         ),
         apiFetch<{ services: ServiceSummary[] }>("/api/v1/admin/services"),
-        apiFetch<{ logs: AuditSummary[] }>("/api/v1/admin/audit?limit=5"),
+        apiFetch<{ logs: AuditSummary[] }>("/api/v1/admin/audit?limit=6"),
       ]);
       setOverview(monRes.overview);
       setTgConfigured(monRes.telegram_configured);
       setServices(svcRes.services);
       setLogs(audRes.logs);
       setLastUpdated(new Date().toLocaleTimeString());
+      setCpuHist((prev) => [...prev.slice(-19), monRes.overview.cpu_percent]);
+      setRamHist((prev) => [...prev.slice(-19), monRes.overview.ram_percent]);
+      setDiskHist((prev) => [...prev.slice(-19), monRes.overview.disk_percent]);
     } catch {
       // Keep last known metrics on transient poll error.
     }
   }
 
   useEffect(() => {
-    let timer: ReturnType<typeof setInterval> | undefined;
-    apiFetch<{ user: AuthUser }>("/api/v1/auth/me")
-      .then((res) => {
-        if (res.user.role !== "admin" || !res.user.totp_enabled) {
-          router.push("/login");
-          return;
-        }
-        setUser(res.user);
-        refreshDashboard();
-        timer = setInterval(refreshDashboard, 3000);
-      })
-      .catch(() => router.push("/login"));
-    return () => {
-      if (timer) clearInterval(timer);
-    };
-  }, [router]);
-
-  async function handleLogout() {
-    await apiFetch("/api/v1/auth/logout", { method: "POST" });
-    router.push("/login");
-  }
+    refreshDashboard();
+    const timer = setInterval(refreshDashboard, 3000);
+    return () => clearInterval(timer);
+  }, []);
 
   return (
-    <div className="flex min-h-screen bg-canvas text-primary">
-      <aside className="hidden w-60 flex-col justify-between border-r border-border bg-surface p-4 md:flex">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="mb-6 flex items-center gap-2 px-2">
-            <ShieldCheck className="h-5 w-5 text-accent" />
-            <span className="font-mono text-sm font-semibold">Personal Tech Hub</span>
-          </div>
-
-          <nav className="space-y-1">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.label}
-                  href={item.href}
-                  className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition ${
-                    item.active
-                      ? "bg-elevated font-medium text-primary"
-                      : "text-muted hover:bg-elevated/60 hover:text-primary"
-                  }`}
-                >
-                  <Icon className="h-4 w-4" />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
-          </nav>
+          <h2 className="text-xl font-semibold tracking-tight text-primary">System Telemetry</h2>
+          <p className="mt-0.5 text-xs text-muted">
+            Real-time host metrics, container states, and security audit stream.
+          </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="flex items-center gap-2 rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-muted hover:text-primary"
-        >
-          <LogOut className="h-3.5 w-3.5" />
-          <span>Sign Out</span>
-        </button>
-      </aside>
-
-      <main className="flex-1 p-6 lg:p-8">
-        <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
-          <div>
-            <h1 className="text-xl font-semibold">Command Center</h1>
-            <p className="text-xs text-muted">
-              {user ? `Signed in as ${user.email} (2FA Verified)` : "Verifying admin session..."}
-            </p>
-          </div>
-          <div className="flex items-center gap-2.5">
-            {lastUpdated && (
-              <span className="font-mono text-[11px] text-muted">Updated {lastUpdated}</span>
-            )}
-            <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 font-mono text-xs text-healthy">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-healthy" />
-              {tgConfigured ? "LIVE · Telegram Active" : "LIVE (3s)"}
+        <div className="flex items-center gap-3">
+          {lastUpdated && (
+            <span className="font-mono text-[11px] text-muted tabular-nums">
+              Updated {lastUpdated}
             </span>
-          </div>
-        </header>
+          )}
+          <StatusPill
+            label={tgConfigured ? "LIVE · Telegram Active" : "LIVE · 3s"}
+            variant="healthy"
+            pulse
+          />
+        </div>
+      </div>
 
-        <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl border border-border bg-surface p-4">
-            <p className="text-xs text-muted">CPU Usage</p>
-            <p className="mt-2 font-mono text-2xl font-semibold">
-              {overview ? `${overview.cpu_percent}%` : "--%"}
-            </p>
-            <p className="mt-1 text-xs text-muted">Prometheus Node Exporter</p>
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="glass-card rounded-2xl p-5">
+          <div className="flex items-center justify-between text-xs text-muted">
+            <span>CPU Usage</span>
+            <Cpu className="h-4 w-4 text-accent" />
           </div>
-          <div className="rounded-xl border border-border bg-surface p-4">
-            <p className="text-xs text-muted">Memory</p>
-            <p className="mt-2 font-mono text-2xl font-semibold">
-              {overview ? `${overview.ram_percent}%` : "--%"}
-            </p>
-            <p className="mt-1 text-xs text-muted">
-              {overview ? `${overview.ram_used_gb} / ${overview.ram_total_gb} GB` : "Loading..."}
-            </p>
+          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-primary">
+            {overview ? `${overview.cpu_percent}%` : "--%"}
+          </p>
+          <div className="mt-3">
+            <Sparkline data={cpuHist} value={overview?.cpu_percent} />
           </div>
-          <div className="rounded-xl border border-border bg-surface p-4">
-            <p className="text-xs text-muted">Disk Usage</p>
-            <p className="mt-2 font-mono text-2xl font-semibold">
-              {overview ? `${overview.disk_percent}%` : "--%"}
-            </p>
-            <p className="mt-1 text-xs text-muted">Root Filesystem</p>
+          <p className="mt-2 text-[11px] text-muted">Prometheus Node Exporter</p>
+        </div>
+
+        <div className="glass-card rounded-2xl p-5">
+          <div className="flex items-center justify-between text-xs text-muted">
+            <span>Memory</span>
+            <MemoryStick className="h-4 w-4 text-accent" />
           </div>
-          <div className="rounded-xl border border-border bg-surface p-4">
-            <p className="text-xs text-muted">Containers</p>
-            <p className="mt-2 font-mono text-2xl font-semibold">
+          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-primary">
+            {overview ? `${overview.ram_percent}%` : "--%"}
+          </p>
+          <div className="mt-3">
+            <Sparkline data={ramHist} value={overview?.ram_percent} />
+          </div>
+          <p className="mt-2 font-mono text-[11px] text-muted tabular-nums">
+            {overview ? `${overview.ram_used_gb} / ${overview.ram_total_gb} GB` : "Loading..."}
+          </p>
+        </div>
+
+        <div className="glass-card rounded-2xl p-5">
+          <div className="flex items-center justify-between text-xs text-muted">
+            <span>Disk Usage</span>
+            <HardDrive className="h-4 w-4 text-accent" />
+          </div>
+          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-primary">
+            {overview ? `${overview.disk_percent}%` : "--%"}
+          </p>
+          <div className="mt-3">
+            <Sparkline data={diskHist} value={overview?.disk_percent} />
+          </div>
+          <p className="mt-2 text-[11px] text-muted">Root Filesystem</p>
+        </div>
+
+        <div className="glass-card flex flex-col justify-between rounded-2xl p-5">
+          <div className="flex items-center justify-between text-xs text-muted">
+            <span>Containers</span>
+            <Server className="h-4 w-4 text-accent" />
+          </div>
+          <div>
+            <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-primary">
               {overview ? `${overview.running_containers} / ${overview.total_containers}` : "--"}
             </p>
-            <p className="mt-1 text-xs text-muted">Docker Socket Proxy</p>
+            <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
+              <div
+                className="h-full rounded-full bg-healthy transition-all duration-300"
+                style={{
+                  width:
+                    overview && overview.total_containers > 0
+                      ? `${Math.round((overview.running_containers / overview.total_containers) * 100)}%`
+                      : "0%",
+                }}
+              />
+            </div>
           </div>
+          <p className="mt-2 text-[11px] text-muted">Docker Socket Proxy</p>
+        </div>
+      </section>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <section className="glass-card rounded-2xl p-5">
+          <div className="mb-4 flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-primary">Registered Services</h3>
+            <Link
+              href="/admin/services"
+              className="inline-flex items-center gap-1 font-mono text-xs text-accent hover:underline"
+            >
+              <span>Manage</span>
+              <ArrowRight className="h-3 w-3" />
+            </Link>
+          </div>
+          {services.length === 0 ? (
+            <p className="py-6 text-center text-xs text-muted">No services registered yet.</p>
+          ) : (
+            <div className="space-y-2">
+              {services.slice(0, 6).map((s) => (
+                <Link
+                  key={s.id}
+                  href={`/admin/services/${s.id}`}
+                  className="flex items-center justify-between rounded-xl border border-white/[0.06] bg-canvas/60 px-4 py-2.5 text-xs transition hover:border-white/15 hover:bg-elevated/60"
+                >
+                  <span className="font-medium text-primary">{s.name}</span>
+                  <StatusPill
+                    label={s.maintenance_mode ? "PAUSED" : s.live_state}
+                    variant={stateToVariant(s.live_state, s.maintenance_mode)}
+                  />
+                </Link>
+              ))}
+            </div>
+          )}
         </section>
 
-        <div className="mt-6 grid gap-6 lg:grid-cols-2">
-          <section className="rounded-xl border border-border bg-surface p-5">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-sm font-medium">Registered Services</h2>
-              <Link href="/admin/services" className="font-mono text-xs text-accent hover:underline">
-                Manage &rarr;
-              </Link>
-            </div>
-            {services.length === 0 ? (
-              <p className="text-xs text-muted">No services registered yet.</p>
-            ) : (
-              <div className="space-y-2.5">
-                {services.slice(0, 5).map((s) => (
-                  <Link
-                    key={s.id}
-                    href={`/admin/services/${s.id}`}
-                    className="flex items-center justify-between rounded-lg border border-border bg-canvas px-3.5 py-2.5 text-xs hover:bg-elevated"
-                  >
-                    <span className="font-medium text-primary">{s.name}</span>
-                    <span
-                      className={`font-mono ${
-                        s.live_state === "running" ? "text-healthy" : "text-muted"
-                      }`}
-                    >
-                      {s.maintenance_mode ? "PAUSED" : s.live_state}
+        <section className="glass-card rounded-2xl p-5">
+          <div className="mb-4 flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-primary">Recent Audit Activity</h3>
+            <Link
+              href="/admin/audit"
+              className="inline-flex items-center gap-1 font-mono text-xs text-accent hover:underline"
+            >
+              <span>View All</span>
+              <ArrowRight className="h-3 w-3" />
+            </Link>
+          </div>
+          {logs.length === 0 ? (
+            <p className="py-6 text-center text-xs text-muted">No audit events recorded yet.</p>
+          ) : (
+            <div className="space-y-2">
+              {logs.map((l) => (
+                <div
+                  key={l.id}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-canvas/60 px-4 py-2.5 text-xs"
+                >
+                  <div className="min-w-0 truncate">
+                    <span className="rounded border border-white/10 bg-surface px-1.5 py-0.5 font-mono text-[10px] text-info">
+                      {l.action}
                     </span>
-                  </Link>
-                ))}
-              </div>
-            )}
-          </section>
-
-          <section className="rounded-xl border border-border bg-surface p-5">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-sm font-medium">Recent Audit Activity</h2>
-              <Link href="/admin/audit" className="font-mono text-xs text-accent hover:underline">
-                View All &rarr;
-              </Link>
-            </div>
-            {logs.length === 0 ? (
-              <p className="text-xs text-muted">No audit events recorded yet.</p>
-            ) : (
-              <div className="space-y-2">
-                {logs.map((l) => (
-                  <div
-                    key={l.id}
-                    className="flex items-center justify-between rounded-lg border border-border bg-canvas px-3.5 py-2 text-xs"
-                  >
-                    <div>
-                      <span className="font-mono text-info">{l.action}</span>
-                      <span className="ml-2 text-muted">{l.actor_email || l.actor_type}</span>
-                    </div>
-                    <span className="font-mono text-[11px] text-muted">
-                      {new Date(l.created_at).toLocaleTimeString()}
-                    </span>
+                    <span className="ml-2.5 text-muted">{l.actor_email || l.actor_type}</span>
                   </div>
-                ))}
-              </div>
-            )}
-          </section>
-        </div>
-      </main>
+                  <span className="shrink-0 font-mono text-[11px] text-muted tabular-nums">
+                    {new Date(l.created_at).toLocaleTimeString()}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

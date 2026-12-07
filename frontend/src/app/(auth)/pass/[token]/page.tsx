@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { motion } from "motion/react";
 import { KeyRound, ShieldAlert } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
 
@@ -28,23 +29,36 @@ export default function RecruiterPassGatewayPage() {
 
   return (
     <main className="flex min-h-screen items-center justify-center px-4">
-      <div className="w-full max-w-sm rounded-xl border border-border bg-surface p-6 text-center shadow-2xl">
+      <motion.div
+        initial={{ opacity: 0, y: 12, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ type: "spring", duration: 0.35, bounce: 0 }}
+        className="glass-panel w-full max-w-sm rounded-2xl p-7 text-center"
+      >
         {error ? (
           <>
-            <ShieldAlert className="mx-auto mb-3 h-8 w-8 text-critical" />
-            <h1 className="text-base font-semibold text-primary">Access Unavailable</h1>
-            <p className="mt-2 text-xs text-muted">{error}</p>
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-critical/30 bg-critical/10 text-critical">
+              <ShieldAlert className="h-5 w-5" />
+            </div>
+            <h1 className="text-base font-semibold tracking-tight text-primary">
+              Access Unavailable
+            </h1>
+            <p className="mt-2 text-xs leading-relaxed text-muted">{error}</p>
           </>
         ) : (
           <>
-            <KeyRound className="mx-auto mb-3 h-8 w-8 animate-pulse text-accent" />
-            <h1 className="text-base font-semibold text-primary">Verifying Recruiter Pass</h1>
-            <p className="mt-2 text-xs text-muted">
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-accent/30 bg-accent/15 text-accent">
+              <KeyRound className="h-5 w-5 animate-pulse" />
+            </div>
+            <h1 className="text-base font-semibold tracking-tight text-primary">
+              Verifying Recruiter Pass
+            </h1>
+            <p className="mt-2 text-xs leading-relaxed text-muted">
               Preparing your read-only evaluation workspace...
             </p>
           </>
         )}
-      </div>
+      </motion.div>
     </main>
   );
 }

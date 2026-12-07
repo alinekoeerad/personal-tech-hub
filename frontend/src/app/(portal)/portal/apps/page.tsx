@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
-import { Cpu, ExternalLink, FolderOpen, PauseCircle } from "lucide-react";
+import { Cpu, ExternalLink, PauseCircle, Sparkles } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
+import { StatusPill } from "@/components/ui/StatusPill";
 
 interface PortalApp {
   id: string;
@@ -37,77 +37,93 @@ export default function PortalAppsPage() {
   }, [router]);
 
   return (
-    <main className="mx-auto min-h-screen max-w-4xl px-6 py-12">
-      <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.07] pb-5">
         <div>
-          <h1 className="text-lg font-semibold text-primary">Hosted Apps &amp; AI Demos</h1>
-          <p className="font-mono text-xs text-muted">
-            {principal ? `Session: ${principal}` : "Loading workspace..."}
+          <h1 className="text-xl font-semibold tracking-tight text-primary">
+            Hosted Apps &amp; AI Demos
+          </h1>
+          <p className="mt-1 font-mono text-xs text-muted">
+            {principal ? `Authenticated workspace: ${principal}` : "Loading workspace..."}
           </p>
         </div>
-        <Link
-          href="/portal/files"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-muted hover:text-primary"
-        >
-          <FolderOpen className="h-3.5 w-3.5" />
-          <span>Shared Files</span>
-        </Link>
-      </header>
+        <StatusPill label={`${apps.length} Permitted`} variant="info" />
+      </div>
 
       {loading ? (
-        <div className="rounded-xl border border-border bg-surface p-6 text-center text-xs text-muted">
-          Loading permitted applications...
+        <div className="grid gap-4 sm:grid-cols-2">
+          {[0, 1].map((i) => (
+            <div key={i} className="glass-card h-48 animate-pulse rounded-2xl p-6" />
+          ))}
         </div>
       ) : apps.length === 0 ? (
-        <div className="rounded-xl border border-border bg-surface p-8 text-center text-xs text-muted">
-          No hosted applications are currently assigned to your session.
+        <div className="glass-card rounded-2xl p-10 text-center">
+          <Sparkles className="mx-auto mb-3 h-6 w-6 text-muted" />
+          <p className="text-sm font-medium text-primary">No applications assigned</p>
+          <p className="mt-1 text-xs text-muted">
+            No hosted applications are currently assigned to your session.
+          </p>
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-5 sm:grid-cols-2">
           {apps.map((app) => (
             <article
               key={app.id}
-              className="flex flex-col justify-between rounded-xl border border-border bg-surface p-5"
+              className="glass-card flex flex-col justify-between rounded-2xl p-6"
             >
               <div>
-                <div className="mb-3 flex items-center justify-between">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-canvas">
+                <div className="mb-4 flex items-center justify-between">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-canvas">
                     <Cpu className="h-4 w-4 text-accent" />
                   </div>
-                  {app.maintenance_mode && (
-                    <span className="inline-flex items-center gap-1 rounded border border-warning/40 bg-warning/10 px-2 py-0.5 font-mono text-[11px] text-warning">
-                      <PauseCircle className="h-3 w-3" />
-                      Maintenance
-                    </span>
+                  {app.maintenance_mode ? (
+                    <StatusPill label="Maintenance" variant="warning" />
+                  ) : (
+                    <StatusPill label="Ready" variant="healthy" pulse />
                   )}
                 </div>
-                <h2 className="text-sm font-semibold text-primary">{app.name}</h2>
-                <p className="mt-1 text-xs text-muted">
+
+                <h2 className="text-base font-semibold tracking-tight text-primary">{app.name}</h2>
+                <p className="mt-1.5 text-xs leading-relaxed text-muted">
                   {app.description || "Hosted service protected by central ForwardAuth."}
                 </p>
+
+                {app.tech_stack?.length > 0 && (
+                  <div className="mt-4 flex flex-wrap gap-1.5">
+                    {app.tech_stack.map((tech) => (
+                      <span
+                        key={tech}
+                        className="rounded-lg border border-white/[0.07] bg-canvas/80 px-2 py-0.5 font-mono text-[11px] text-muted"
+                      >
+                        {tech}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
 
-              <div className="mt-5">
-                {app.public_host_or_path && !app.maintenance_mode ? (
+              <div className="mt-6">
+                {app.maintenance_mode ? (
+                  <div className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-warning/30 bg-warning/10 px-4 py-2.5 text-xs font-medium text-warning">
+                    <PauseCircle className="h-4 w-4" />
+                    <span>Temporarily Paused</span>
+                  </div>
+                ) : (
                   <a
-                    href={app.public_host_or_path}
+                    href={app.public_host_or_path || `/apps/${app.slug}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-xs font-medium text-white hover:opacity-90"
+                    className="btn-press inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-xs font-medium text-white hover:bg-accent/90"
                   >
-                    <span>Launch App</span>
+                    <span>Launch Application</span>
                     <ExternalLink className="h-3.5 w-3.5" />
                   </a>
-                ) : (
-                  <span className="font-mono text-[11px] text-muted">
-                    {app.maintenance_mode ? "Temporarily paused" : "No public endpoint"}
-                  </span>
                 )}
               </div>
             </article>
           ))}
         </div>
       )}
-    </main>
+    </div>
   );
 }

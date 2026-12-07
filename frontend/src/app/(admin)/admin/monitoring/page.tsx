@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
-import { ArrowLeft, Bell, ExternalLink, Send } from "lucide-react";
+import { Bell, ExternalLink, Send } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
+import { Sparkline } from "@/components/ui/Sparkline";
+import { StatusPill } from "@/components/ui/StatusPill";
+import { useToast } from "@/components/ui/ToastProvider";
 
 interface Overview {
   cpu_percent: number;
@@ -27,12 +29,14 @@ interface AlertRule {
 
 export default function AdminMonitoringPage() {
   const router = useRouter();
+  const toast = useToast();
   const [overview, setOverview] = useState<Overview | null>(null);
   const [tgConfigured, setTgConfigured] = useState(false);
   const [rules, setRules] = useState<AlertRule[]>([]);
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string>("");
+  const [cpuHist, setCpuHist] = useState<number[]>([]);
+  const [ramHist, setRamHist] = useState<number[]>([]);
+  const [diskHist, setDiskHist] = useState<number[]>([]);
 
   async function refreshOverview() {
     try {
@@ -42,6 +46,9 @@ export default function AdminMonitoringPage() {
       setOverview(ovRes.overview);
       setTgConfigured(ovRes.telegram_configured);
       setLastUpdated(new Date().toLocaleTimeString());
+      setCpuHist((prev) => [...prev.slice(-19), ovRes.overview.cpu_percent]);
+      setRamHist((prev) => [...prev.slice(-19), ovRes.overview.ram_percent]);
+      setDiskHist((prev) => [...prev.slice(-19), ovRes.overview.disk_percent]);
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
         router.push("/login");
@@ -61,12 +68,15 @@ export default function AdminMonitoringPage() {
       setTgConfigured(ovRes.telegram_configured);
       setRules(rulesRes.rules);
       setLastUpdated(new Date().toLocaleTimeString());
+      setCpuHist([ovRes.overview.cpu_percent]);
+      setRamHist([ovRes.overview.ram_percent]);
+      setDiskHist([ovRes.overview.disk_percent]);
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
         router.push("/login");
         return;
       }
-      setError("Failed to load monitoring data");
+      toast.error("Failed to load monitoring data");
     }
   }
 
@@ -77,181 +87,154 @@ export default function AdminMonitoringPage() {
   }, []);
 
   async function sendTelegramTest() {
-    setError(null);
-    setStatusMsg(null);
     try {
       await apiFetch("/api/v1/admin/monitoring/telegram/test", { method: "POST" });
-      setStatusMsg("Test health report sent to Telegram!");
+      toast.success("Test health report sent to Telegram.");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to send Telegram test");
+      toast.error(err instanceof ApiError ? err.message : "Failed to send Telegram test");
     }
   }
 
   async function toggleRule(rule: AlertRule) {
-    setError(null);
     try {
       await apiFetch(`/api/v1/admin/monitoring/rules/${rule.metric_name}`, {
-        method: "PATCH",
-        body: JSON.stringify({ is_enabled: !rule.is_enabled }),
+        method: "PUT",
+        body: JSON.stringify({
+          threshold_value: rule.threshold_value,
+          is_enabled: !rule.is_enabled,
+          cooldown_minutes: rule.cooldown_minutes,
+        }),
       });
       await loadAll();
+      toast.info(`Alert rule ${rule.metric_name} ${!rule.is_enabled ? "enabled" : "disabled"}.`);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to update rule");
+      toast.error(err instanceof ApiError ? err.message : "Failed to update rule");
     }
   }
 
-  async function updateThreshold(rule: AlertRule, value: number) {
-    if (Number.isNaN(value)) return;
-    await apiFetch(`/api/v1/admin/monitoring/rules/${rule.metric_name}`, {
-      method: "PATCH",
-      body: JSON.stringify({ threshold_value: value }),
-    });
-    await loadAll();
-  }
-
   return (
-    <main className="mx-auto min-h-screen max-w-6xl px-6 py-10">
-      <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
-        <div className="flex items-center gap-3">
-          <Link
-            href="/admin"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-muted hover:text-primary"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Admin</span>
-          </Link>
-          <div>
-            <h1 className="text-lg font-semibold text-primary">Monitoring &amp; Telegram Alerts</h1>
-            <p className="text-xs text-muted">
-              Prometheus + Node Exporter + cAdvisor + 30-minute Telegram Health Reports.
-            </p>
-          </div>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-semibold tracking-tight text-primary">
+            Monitoring &amp; Telegram Alerts
+          </h2>
+          <p className="mt-0.5 text-xs text-muted">
+            Prometheus live telemetry (auto-refreshes every 3s), Grafana dashboards, and alert
+            thresholds.
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-1 font-mono text-[11px] text-healthy">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-healthy" />
-            LIVE (3s){lastUpdated ? ` · ${lastUpdated}` : ""}
-          </span>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {lastUpdated && (
+            <span className="font-mono text-[11px] text-muted tabular-nums">
+              Updated {lastUpdated}
+            </span>
+          )}
+          <StatusPill label="LIVE · 3s" variant="healthy" pulse />
           {overview?.grafana_url && (
             <a
               href={overview.grafana_url}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-primary hover:bg-elevated"
+              className="btn-press inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs text-primary hover:bg-white/[0.08]"
             >
-              <ExternalLink className="h-3.5 w-3.5 text-accent" />
               <span>Open Grafana</span>
+              <ExternalLink className="h-3.5 w-3.5 text-accent" />
             </a>
           )}
           <button
             type="button"
             onClick={sendTelegramTest}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90"
+            disabled={!tgConfigured}
+            className="btn-press inline-flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:bg-accent/90 disabled:opacity-50"
           >
             <Send className="h-3.5 w-3.5" />
-            <span>Send Test Telegram Report</span>
+            <span>{tgConfigured ? "Send Test Report" : "Telegram Not Set"}</span>
           </button>
         </div>
-      </header>
+      </div>
 
-      {statusMsg && (
-        <div className="mb-6 rounded-lg border border-healthy/40 bg-healthy/10 px-4 py-2.5 text-xs text-healthy">
-          {statusMsg}
-        </div>
-      )}
-      {error && (
-        <div className="mb-6 rounded-lg border border-critical/40 bg-critical/10 px-4 py-2.5 text-xs text-critical">
-          {error}
-        </div>
-      )}
-
-      {!tgConfigured && (
-        <div className="mb-6 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-xs text-warning">
-          Telegram Bot is currently in standby. Set <code className="font-mono">TELEGRAM_BOT_TOKEN</code>{" "}
-          and <code className="font-mono">TELEGRAM_ADMIN_CHAT_ID</code> in <code className="font-mono">.env</code>{" "}
-          to enable 30-minute reports and instant alerts.
-        </div>
-      )}
-
-      <section className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-border bg-surface p-4">
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="glass-card rounded-2xl p-5">
           <p className="text-xs text-muted">CPU Usage</p>
-          <p className="mt-2 font-mono text-2xl font-semibold">
-            {overview ? `${overview.cpu_percent}%` : "--"}
+          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-primary">
+            {overview ? `${overview.cpu_percent}%` : "--%"}
+          </p>
+          <div className="mt-3">
+            <Sparkline data={cpuHist} value={overview?.cpu_percent} />
+          </div>
+        </div>
+
+        <div className="glass-card rounded-2xl p-5">
+          <p className="text-xs text-muted">Memory</p>
+          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-primary">
+            {overview ? `${overview.ram_percent}%` : "--%"}
+          </p>
+          <div className="mt-3">
+            <Sparkline data={ramHist} value={overview?.ram_percent} />
+          </div>
+          <p className="mt-1.5 font-mono text-[11px] text-muted tabular-nums">
+            {overview ? `${overview.ram_used_gb} / ${overview.ram_total_gb} GB` : "Loading..."}
           </p>
         </div>
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <p className="text-xs text-muted">RAM Usage</p>
-          <p className="mt-2 font-mono text-2xl font-semibold">
-            {overview ? `${overview.ram_percent}%` : "--"}
-          </p>
-          <p className="mt-1 font-mono text-xs text-muted">
-            {overview ? `${overview.ram_used_gb} / ${overview.ram_total_gb} GB` : ""}
-          </p>
-        </div>
-        <div className="rounded-xl border border-border bg-surface p-4">
+
+        <div className="glass-card rounded-2xl p-5">
           <p className="text-xs text-muted">Disk Usage</p>
-          <p className="mt-2 font-mono text-2xl font-semibold">
-            {overview ? `${overview.disk_percent}%` : "--"}
+          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-primary">
+            {overview ? `${overview.disk_percent}%` : "--%"}
           </p>
+          <div className="mt-3">
+            <Sparkline data={diskHist} value={overview?.disk_percent} />
+          </div>
         </div>
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <p className="text-xs text-muted">Containers Running</p>
-          <p className="mt-2 font-mono text-2xl font-semibold">
-            {overview ? `${overview.running_containers} / ${overview.total_containers}` : "--"}
-          </p>
-          <p className="mt-1 font-mono text-xs text-muted">
-            {overview ? `Uptime: ${overview.uptime_hours}h` : ""}
-          </p>
+
+        <div className="glass-card flex flex-col justify-between rounded-2xl p-5">
+          <p className="text-xs text-muted">Uptime &amp; Containers</p>
+          <div>
+            <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-primary">
+              {overview ? `${overview.running_containers}/${overview.total_containers}` : "--"}
+            </p>
+            <p className="mt-2 font-mono text-xs text-muted tabular-nums">
+              Host uptime: {overview ? `${overview.uptime_hours}h` : "--"}
+            </p>
+          </div>
         </div>
       </section>
 
-      <section className="overflow-hidden rounded-xl border border-border bg-surface">
-        <div className="flex items-center gap-2 border-b border-border px-5 py-3.5">
+      <section className="glass-card rounded-2xl p-6">
+        <div className="mb-4 flex items-center gap-2.5">
           <Bell className="h-4 w-4 text-accent" />
-          <h2 className="text-sm font-medium text-primary">Alert Threshold Rules</h2>
+          <h3 className="text-sm font-semibold text-primary">Alert Rules</h3>
         </div>
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-border bg-elevated/60 text-xs text-muted">
-            <tr>
-              <th className="px-4 py-3 font-medium">Metric</th>
-              <th className="px-4 py-3 font-medium">Threshold</th>
-              <th className="px-4 py-3 font-medium">Cooldown (min)</th>
-              <th className="px-4 py-3 text-right font-medium">Status</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {rules.map((r) => (
-              <tr key={r.metric_name} className="hover:bg-elevated/40">
-                <td className="px-4 py-3 font-mono text-xs text-primary">{r.metric_name}</td>
-                <td className="px-4 py-3">
-                  <input
-                    type="number"
-                    defaultValue={r.threshold_value}
-                    onBlur={(e) => updateThreshold(r, parseFloat(e.target.value))}
-                    className="w-24 rounded border border-border bg-canvas px-2.5 py-1 font-mono text-xs text-primary focus:border-accent focus:outline-none"
-                  />
-                </td>
-                <td className="px-4 py-3 font-mono text-xs text-muted">{r.cooldown_minutes}m</td>
-                <td className="px-4 py-3 text-right">
-                  <button
-                    type="button"
-                    onClick={() => toggleRule(r)}
-                    className={`rounded border px-2.5 py-1 font-mono text-xs ${
-                      r.is_enabled
-                        ? "border-healthy/40 bg-healthy/10 text-healthy"
-                        : "border-border bg-canvas text-muted"
-                    }`}
-                  >
-                    {r.is_enabled ? "ENABLED" : "DISABLED"}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+
+        <div className="space-y-2.5">
+          {rules.map((r) => (
+            <div
+              key={r.metric_name}
+              className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/[0.06] bg-canvas/60 px-4 py-3"
+            >
+              <div>
+                <p className="font-mono text-xs font-semibold text-primary">{r.metric_name}</p>
+                <p className="mt-0.5 text-[11px] text-muted tabular-nums">
+                  Threshold: {r.threshold_value} · Cooldown: {r.cooldown_minutes}m
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => toggleRule(r)}
+                className={`btn-press rounded-full border px-3.5 py-1 font-mono text-xs font-medium transition ${
+                  r.is_enabled
+                    ? "border-healthy/30 bg-healthy/10 text-healthy hover:bg-healthy/20"
+                    : "border-white/10 bg-white/[0.04] text-muted hover:text-primary"
+                }`}
+              >
+                {r.is_enabled ? "Enabled" : "Disabled"}
+              </button>
+            </div>
+          ))}
+        </div>
       </section>
-    </main>
+    </div>
   );
 }

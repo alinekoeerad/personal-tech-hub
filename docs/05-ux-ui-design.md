@@ -1,8 +1,8 @@
 # فاز ۵: طراحی تجربه و رابط کاربری (UX/UI Design) — Personal Tech Hub
 
 - **مرحله:** فاز ۵ (طراحی سیستم بصری، معماری اطلاعات، جریان‌های کاربری و وایرفریم‌ها)
-- **وضعیت:** نهایی‌شده (v1.2)
-- **تاریخ:** 2026-12-07
+- **وضعیت:** نهایی‌شده (v1.3 — بازطراحی کامل UI/UX با الهام از Apple Design & Craft-Driven Dark Glass)
+- **تاریخ:** 2026-12-08
 - **زبان رابط کاربری:** انگلیسی (`English`) | **تم پیش‌فرض:** `Dark-First`
 
 ---
@@ -10,7 +10,7 @@
 ## ۱. هویت بصری و Design System
 
 ### ۱.۱ جهت‌گیری بصری (Visual Direction)
-طراحی بر پایه زیبایی‌شناسی مهندسی و مینیمال (**Linear / Vercel / Grafana Aesthetic**) با تمرکز بر خوانایی بالا، کنتراست تمیز در حالت تاریک و نمایش شفاف وضعیت زیرساخت‌ها انجام می‌شود.
+طراحی بر پایه زیبایی‌شناسی مهندسی و مینیمال (**Apple Translucent Materials + Linear/Vercel Precision**) با لایه‌های شیشه‌ای مات (`backdrop-filter: blur(20px) saturate(180%)`)، حاشیه نوری ظریف بالای کارت‌ها (`inset 0 1px 0 rgba(255,255,255,0.06)`)، انیمیشن‌های فیزیکی فنری (`motion/react` با `bounce: 0`)، بازخورد لمسی دکمه‌ها (`scale(0.97)`) و پشتیبانی کامل از `prefers-reduced-motion` و `prefers-reduced-transparency` انجام می‌شود.
 
 ### ۱.۲ پالت رنگی (`Dark-First Color Tokens`)
 
@@ -31,8 +31,12 @@
 ### ۱.۳ تایپوگرافی و کامپوننت‌ها
 - **فونت رابط کاربری (`UI / Headings`):** `Inter` یا `Geist Sans`
 - **فونت فنی (`Monospace`):** `JetBrains Mono` یا `Geist Mono` (برای لاگ‌های زنده، آیدی کانتینرها، متریک‌های CPU/RAM، سهمیه توکن و آدرس‌های داخلی)
-- **کتابخانه کامپوننت‌ها:** `Tailwind CSS` + `shadcn/ui` + `lucide-react` + `Recharts` (در کنار داشبوردهای Grafana)
-- **سیستم فاصله‌گذاری و ناوبری:** شبکه پایه `8px`؛ پشتیبانی از Command Palette (`Ctrl/Cmd + K`) برای پرش سریع ادمین بین سرویس‌ها، فایل‌ها و لاگ‌ها.
+- **کتابخانه کامپوننت‌ها و پکیج‌ها:** `Tailwind CSS` + `motion` (`motion/react`) + `lucide-react` + `qrcode.react` + کامپوننت‌های اختصاصی `AdminShell`، `PortalShell`، `CommandPalette` (`Ctrl/Cmd + K`)، `Sparkline` (نمودار زنده SVG با `tabular-nums`)، `Dropzone` (آپلود Drag & Drop)، `ConfirmDialog` (تایید عملیات حساس) و `ToastProvider`.
+- **الگوهای کلیدی تعامل:**
+  - سایدبار دائمی و یکپارچه (`AdminShell`) در تمام صفحات `/admin/*` همراه با Drawer موبایل و نشانگر فعال با انیمیشن `layoutId`.
+  - هدر دائمی و یکپارچه (`PortalShell`) در صفحات `/portal/*`.
+  - نمایش واقعی QR Code قابل اسکن در صفحه راه‌اندازی `2FA` (`/login/2fa?mode=setup`) به همراه کلید دستی و دانلود فایل متنی Recovery Codes.
+  - پیش‌نمایش Lightbox برای تصاویر پروژه‌ها در پورتفولیوی عمومی (`/`) با حفظ کامل قانون Stealth Showcase.
 
 ---
 

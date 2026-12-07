@@ -2,18 +2,19 @@
 
 import { useEffect, useState, FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
-import { KeyRound, LogOut, ShieldAlert } from "lucide-react";
+import { KeyRound, ShieldAlert } from "lucide-react";
 import { apiFetch, ApiError, AuthUser } from "@/lib/api";
+import { useToast } from "@/components/ui/ToastProvider";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 
 export default function AccountSecurityPage() {
   const router = useRouter();
+  const toast = useToast();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
-  const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   useEffect(() => {
     apiFetch<{ user: AuthUser }>("/api/v1/auth/me")
@@ -23,8 +24,6 @@ export default function AccountSecurityPage() {
 
   async function handlePasswordChange(e: FormEvent) {
     e.preventDefault();
-    setMessage(null);
-    setError(null);
     setLoading(true);
     try {
       await apiFetch("/api/v1/auth/change-password", {
@@ -36,9 +35,9 @@ export default function AccountSecurityPage() {
       });
       setCurrentPassword("");
       setNewPassword("");
-      setMessage("Password updated. Other active sessions were revoked.");
+      toast.success("Password updated. Other active sessions were revoked.");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to update password");
+      toast.error(err instanceof ApiError ? err.message : "Failed to update password");
     } finally {
       setLoading(false);
     }
@@ -46,116 +45,91 @@ export default function AccountSecurityPage() {
 
   async function handleRevokeAll() {
     await apiFetch("/api/v1/auth/revoke-all", { method: "POST" });
-    router.push("/login");
-  }
-
-  async function handleLogout() {
-    await apiFetch("/api/v1/auth/logout", { method: "POST" });
+    setConfirmOpen(false);
     router.push("/login");
   }
 
   return (
-    <main className="mx-auto min-h-screen max-w-2xl px-6 py-12">
-      <header className="mb-8 flex items-center justify-between border-b border-border pb-5">
-        <div>
-          <h1 className="text-lg font-semibold text-primary">Account &amp; Security</h1>
-          <p className="font-mono text-xs text-muted">{user ? user.email : "Loading..."}</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <Link
-            href="/portal/files"
-            className="rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-muted hover:text-primary"
-          >
-            Shared Files
-          </Link>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-muted hover:text-primary"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            <span>Sign Out</span>
-          </button>
-        </div>
-      </header>
+    <div className="mx-auto max-w-2xl space-y-6">
+      <div className="border-b border-white/[0.07] pb-5">
+        <h1 className="text-xl font-semibold tracking-tight text-primary">
+          Account &amp; Security
+        </h1>
+        <p className="mt-1 font-mono text-xs text-muted">{user ? user.email : "Loading..."}</p>
+      </div>
 
-      <section className="rounded-xl border border-border bg-surface p-6">
-        <div className="mb-4 flex items-center gap-2">
+      <section className="glass-card rounded-2xl p-6">
+        <div className="mb-5 flex items-center gap-2.5">
           <KeyRound className="h-4 w-4 text-accent" />
-          <h2 className="text-sm font-medium text-primary">Change Password</h2>
+          <h2 className="text-sm font-semibold text-primary">Change Password</h2>
         </div>
-
-        {message && (
-          <div className="mb-4 rounded-lg border border-healthy/40 bg-healthy/10 px-3 py-2 text-xs text-healthy">
-            {message}
-          </div>
-        )}
-        {error && (
-          <div className="mb-4 rounded-lg border border-critical/40 bg-critical/10 px-3 py-2 text-xs text-critical">
-            {error}
-          </div>
-        )}
 
         <form onSubmit={handlePasswordChange} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor="currentPassword" className="block text-xs text-muted">
+            <label htmlFor="cur-pw" className="block text-xs font-medium text-muted">
               Current Password
             </label>
             <input
-              id="currentPassword"
+              id="cur-pw"
               type="password"
               required
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-primary focus:border-accent focus:outline-none"
+              className="input-field"
             />
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="newPassword" className="block text-xs text-muted">
-              New Password (min 8 characters)
+            <label htmlFor="new-pw" className="block text-xs font-medium text-muted">
+              New Password (minimum 10 characters)
             </label>
             <input
-              id="newPassword"
+              id="new-pw"
               type="password"
               required
-              minLength={8}
+              minLength={10}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-primary focus:border-accent focus:outline-none"
+              className="input-field"
             />
           </div>
 
           <button
             type="submit"
             disabled={loading}
-            className="rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60"
+            className="btn-press rounded-xl bg-accent px-4 py-2.5 text-xs font-medium text-white hover:bg-accent/90 disabled:opacity-60"
           >
             {loading ? "Updating..." : "Update Password"}
           </button>
         </form>
       </section>
 
-      <section className="mt-6 rounded-xl border border-critical/30 bg-surface p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <ShieldAlert className="mt-0.5 h-5 w-5 text-critical" />
-            <div>
-              <h2 className="text-sm font-medium text-primary">Revoke All Active Sessions</h2>
-              <p className="mt-1 text-xs text-muted">
-                Immediately signs you out from every browser and device.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={handleRevokeAll}
-            className="rounded-lg border border-critical/50 bg-critical/10 px-3.5 py-2 text-xs font-medium text-critical hover:bg-critical/20"
-          >
-            Revoke All Sessions
-          </button>
+      <section className="glass-card rounded-2xl border-critical/20 p-6">
+        <div className="mb-3 flex items-center gap-2.5">
+          <ShieldAlert className="h-4 w-4 text-critical" />
+          <h2 className="text-sm font-semibold text-primary">Revoke All Sessions</h2>
         </div>
+        <p className="mb-5 text-xs leading-relaxed text-muted">
+          Immediately invalidate all active browser and API sessions for your account across every
+          device. You will be signed out right away.
+        </p>
+        <button
+          type="button"
+          onClick={() => setConfirmOpen(true)}
+          className="btn-press rounded-xl border border-critical/30 bg-critical/10 px-4 py-2 text-xs font-medium text-critical hover:bg-critical/20"
+        >
+          Revoke All Sessions
+        </button>
       </section>
-    </main>
+
+      <ConfirmDialog
+        open={confirmOpen}
+        title="Revoke all active sessions?"
+        description="Every device currently signed in to your account will be logged out immediately."
+        confirmLabel="Revoke All"
+        onConfirm={handleRevokeAll}
+        onCancel={() => setConfirmOpen(false)}
+      />
+    </div>
   );
 }

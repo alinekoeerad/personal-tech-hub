@@ -2,9 +2,11 @@
 
 import { useEffect, useState, FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
-import { ArrowLeft, Download, FolderPlus, Trash2, Upload, UserCheck, X } from "lucide-react";
+import { Download, FileText, Trash2, Upload, UserCheck, X } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
+import { Dropzone } from "@/components/ui/Dropzone";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { useToast } from "@/components/ui/ToastProvider";
 
 interface ACLEntry {
   user_id: string;
@@ -35,14 +37,15 @@ function formatBytes(bytes: number): string {
 
 export default function AdminFilesPage() {
   const router = useRouter();
+  const toast = useToast();
   const [files, setFiles] = useState<FileRecord[]>([]);
   const [users, setUsers] = useState<UserOption[]>([]);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [folderPath, setFolderPath] = useState("/");
   const [shareUserByFile, setShareUserByFile] = useState<Record<string, string>>({});
-  const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [deleteTarget, setDeleteTarget] = useState<FileRecord | null>(null);
 
   async function loadData() {
     try {
@@ -57,7 +60,7 @@ export default function AdminFilesPage() {
         router.push("/login");
         return;
       }
-      setError("Failed to load files");
+      toast.error("Failed to load files");
     } finally {
       setLoading(false);
     }
@@ -70,7 +73,6 @@ export default function AdminFilesPage() {
   async function handleUpload(e: FormEvent) {
     e.preventDefault();
     if (!selectedFile) return;
-    setError(null);
     setUploading(true);
     try {
       const form = new FormData();
@@ -87,9 +89,10 @@ export default function AdminFilesPage() {
         throw new Error(data.error || "Upload failed");
       }
       setSelectedFile(null);
+      toast.success("File uploaded to S3/Silo.");
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Upload failed");
+      toast.error(err instanceof Error ? err.message : "Upload failed");
     } finally {
       setUploading(false);
     }
@@ -98,201 +101,197 @@ export default function AdminFilesPage() {
   async function handleGrant(fileId: string) {
     const userId = shareUserByFile[fileId];
     if (!userId) return;
-    setError(null);
     try {
       await apiFetch(`/api/v1/admin/files/${fileId}/acl`, {
         method: "POST",
         body: JSON.stringify({ user_id: userId }),
       });
+      toast.success("File access granted.");
       await loadData();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to grant access");
+      toast.error(err instanceof ApiError ? err.message : "Failed to grant access");
     }
   }
 
   async function handleRevoke(fileId: string, userId: string) {
-    setError(null);
     try {
       await apiFetch(`/api/v1/admin/files/${fileId}/acl/${userId}`, {
         method: "DELETE",
       });
+      toast.info("File access revoked.");
       await loadData();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to revoke access");
+      toast.error(err instanceof ApiError ? err.message : "Failed to revoke access");
     }
   }
 
-  async function handleDelete(fileId: string) {
-    setError(null);
+  async function confirmDelete() {
+    if (!deleteTarget) return;
     try {
-      await apiFetch(`/api/v1/admin/files/${fileId}`, { method: "DELETE" });
+      await apiFetch(`/api/v1/admin/files/${deleteTarget.id}`, { method: "DELETE" });
+      toast.success(`Deleted ${deleteTarget.display_name}.`);
+      setDeleteTarget(null);
       await loadData();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to delete file");
+      toast.error(err instanceof ApiError ? err.message : "Failed to delete file");
     }
   }
 
   return (
-    <main className="mx-auto min-h-screen max-w-6xl px-6 py-10">
-      <header className="mb-8 flex items-center justify-between border-b border-border pb-5">
-        <div className="flex items-center gap-3">
-          <Link
-            href="/admin"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-muted hover:text-primary"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Admin</span>
-          </Link>
-          <div>
-            <h1 className="text-lg font-semibold text-primary">File Server Manager (S3 / Silo)</h1>
-            <p className="text-xs text-muted">
-              Admin-only upload. Clients see strictly the file(s) assigned to them.
-            </p>
-          </div>
-        </div>
-      </header>
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-xl font-semibold tracking-tight text-primary">
+          File Server Manager (S3 / Silo)
+        </h2>
+        <p className="mt-0.5 text-xs text-muted">
+          Admin-only uploads with strict single-file ACL isolation.
+        </p>
+      </div>
 
-      {error && (
-        <div className="mb-6 rounded-lg border border-critical/40 bg-critical/10 px-4 py-2.5 text-xs text-critical">
-          {error}
-        </div>
-      )}
-
-      <section className="mb-8 rounded-xl border border-border bg-surface p-5">
+      <section className="glass-card rounded-2xl p-6">
         <div className="mb-4 flex items-center gap-2">
           <Upload className="h-4 w-4 text-accent" />
-          <h2 className="text-sm font-medium text-primary">Upload New File</h2>
+          <h3 className="text-sm font-semibold text-primary">Upload New File</h3>
         </div>
 
-        <form onSubmit={handleUpload} className="grid gap-3 sm:grid-cols-3">
-          <input
-            type="file"
-            required
-            onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
-            className="rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-primary file:mr-3 file:rounded file:border-0 file:bg-elevated file:px-2.5 file:py-1 file:text-xs file:text-primary"
+        <form onSubmit={handleUpload} className="space-y-4">
+          <Dropzone
+            file={selectedFile}
+            onFileSelect={setSelectedFile}
+            label="Drop any file here or click to browse"
+            hint="Stored encrypted in Silo S3; hidden from all clients until explicitly shared"
           />
-          <div className="flex items-center gap-2 rounded-lg border border-border bg-canvas px-3 py-2">
-            <FolderPlus className="h-4 w-4 text-muted" />
+
+          <div className="flex flex-wrap items-center gap-3">
             <input
               type="text"
               value={folderPath}
               onChange={(e) => setFolderPath(e.target.value)}
-              placeholder="/clients/acme-web"
-              className="w-full bg-transparent font-mono text-xs text-primary focus:outline-none"
+              placeholder="/projects"
+              className="input-field w-56 py-2 font-mono text-xs"
             />
+            <button
+              type="submit"
+              disabled={!selectedFile || uploading}
+              className="btn-press rounded-xl bg-accent px-5 py-2 text-xs font-medium text-white hover:bg-accent/90 disabled:opacity-50"
+            >
+              {uploading ? "Uploading..." : "Upload to S3"}
+            </button>
           </div>
-          <button
-            type="submit"
-            disabled={uploading || !selectedFile}
-            className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-60"
-          >
-            {uploading ? "Uploading..." : "Upload to Storage"}
-          </button>
         </form>
       </section>
 
-      <section className="overflow-hidden rounded-xl border border-border bg-surface">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-border bg-elevated/60 text-xs text-muted">
-            <tr>
-              <th className="px-4 py-3 font-medium">File</th>
-              <th className="px-4 py-3 font-medium">Folder</th>
-              <th className="px-4 py-3 font-medium">Size</th>
-              <th className="px-4 py-3 font-medium">Shared With (Single-File ACL)</th>
-              <th className="px-4 py-3 text-right font-medium">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {loading ? (
-              <tr>
-                <td colSpan={5} className="px-4 py-6 text-center text-xs text-muted">
-                  Loading files...
-                </td>
-              </tr>
-            ) : files.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-xs text-muted">
-                  No files uploaded yet.
-                </td>
-              </tr>
-            ) : (
-              files.map((f) => (
-                <tr key={f.id} className="hover:bg-elevated/40">
-                  <td className="px-4 py-3 font-mono text-xs text-primary">{f.display_name}</td>
-                  <td className="px-4 py-3 font-mono text-xs text-muted">{f.folder_path}</td>
-                  <td className="px-4 py-3 font-mono text-xs text-muted">
-                    {formatBytes(f.size_bytes)}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {(f.acl || []).map((entry) => (
-                        <span
-                          key={entry.user_id}
-                          className="inline-flex items-center gap-1 rounded border border-border bg-canvas px-2 py-0.5 font-mono text-[11px] text-info"
+      <section className="space-y-3">
+        {loading ? (
+          <div className="space-y-3">
+            {[0, 1].map((i) => (
+              <div key={i} className="glass-card h-24 animate-pulse rounded-2xl" />
+            ))}
+          </div>
+        ) : files.length === 0 ? (
+          <div className="glass-card rounded-2xl p-10 text-center">
+            <FileText className="mx-auto mb-3 h-6 w-6 text-muted" />
+            <p className="text-sm font-medium text-primary">No files uploaded yet</p>
+            <p className="mt-1 text-xs text-muted">Upload a file above to manage ACL sharing.</p>
+          </div>
+        ) : (
+          files.map((file) => (
+            <div key={file.id} className="glass-card rounded-2xl p-5">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-primary">
+                    {file.display_name}
+                  </p>
+                  <p className="mt-0.5 font-mono text-[11px] text-muted tabular-nums">
+                    {file.folder_path} · {formatBytes(file.size_bytes)} ·{" "}
+                    {file.mime_type || "binary"}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <a
+                    href={`/api/v1/files/${file.id}/download`}
+                    className="btn-press inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs text-primary hover:bg-white/[0.08]"
+                  >
+                    <Download className="h-3.5 w-3.5 text-accent" />
+                    <span>Download</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(file)}
+                    className="btn-press inline-flex items-center gap-1.5 rounded-xl border border-critical/30 bg-critical/10 px-3 py-1.5 text-xs text-critical hover:bg-critical/20"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Delete</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.06] pt-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-medium text-muted">Shared with:</span>
+                  {file.acl && file.acl.length > 0 ? (
+                    file.acl.map((entry) => (
+                      <span
+                        key={entry.user_id}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-canvas px-2.5 py-1 font-mono text-[11px] text-primary"
+                      >
+                        <span>{entry.email}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleRevoke(file.id, entry.user_id)}
+                          className="text-muted transition hover:text-critical"
+                          aria-label={`Revoke ${entry.email}`}
                         >
-                          <UserCheck className="h-3 w-3" />
-                          {entry.email}
-                          <button
-                            type="button"
-                            onClick={() => handleRevoke(f.id, entry.user_id)}
-                            className="ml-0.5 text-muted hover:text-critical"
-                            title="Revoke access"
-                          >
-                            <X className="h-3 w-3" />
-                          </button>
-                        </span>
+                          <X className="h-3 w-3" />
+                        </button>
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-[11px] text-muted">Admin only</span>
+                  )}
+                </div>
+
+                {users.length > 0 && (
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={shareUserByFile[file.id] || ""}
+                      onChange={(e) =>
+                        setShareUserByFile((prev) => ({ ...prev, [file.id]: e.target.value }))
+                      }
+                      className="input-field w-48 py-1.5 text-xs"
+                    >
+                      <option value="">Select user...</option>
+                      {users.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.email}
+                        </option>
                       ))}
-                      {users.length > 0 && (
-                        <div className="inline-flex items-center gap-1">
-                          <select
-                            value={shareUserByFile[f.id] || ""}
-                            onChange={(e) =>
-                              setShareUserByFile({ ...shareUserByFile, [f.id]: e.target.value })
-                            }
-                            className="rounded border border-border bg-canvas px-2 py-1 text-[11px] text-primary focus:outline-none"
-                          >
-                            <option value="">Share with user...</option>
-                            {users.map((u) => (
-                              <option key={u.id} value={u.id}>
-                                {u.email}
-                              </option>
-                            ))}
-                          </select>
-                          <button
-                            type="button"
-                            onClick={() => handleGrant(f.id)}
-                            className="rounded border border-border bg-elevated px-2 py-1 text-[11px] text-primary hover:bg-border/60"
-                          >
-                            Grant
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <div className="inline-flex items-center gap-2">
-                      <a
-                        href={`/api/v1/files/${f.id}/download`}
-                        className="inline-flex items-center gap-1 rounded border border-border bg-canvas px-2.5 py-1 text-xs text-muted hover:text-primary"
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                        <span>Download</span>
-                      </a>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(f.id)}
-                        className="inline-flex items-center gap-1 rounded border border-critical/40 bg-critical/10 px-2.5 py-1 text-xs text-critical hover:bg-critical/20"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => handleGrant(file.id)}
+                      className="btn-press inline-flex items-center gap-1 rounded-xl border border-accent/30 bg-accent/15 px-3 py-1.5 text-xs font-medium text-accent hover:bg-accent/25"
+                    >
+                      <UserCheck className="h-3.5 w-3.5" />
+                      <span>Share</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          ))
+        )}
       </section>
-    </main>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete file from S3?"
+        description={`"${deleteTarget?.display_name || ""}" will be permanently removed from Silo S3 storage and all ACL grants will be lost.`}
+        confirmLabel="Delete File"
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
+    </div>
   );
 }

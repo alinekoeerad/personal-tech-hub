@@ -2,9 +2,11 @@
 
 import { useEffect, useState, FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
-import { ArrowLeft, FileUp, Image as ImageIcon, Plus, Save, Trash2 } from "lucide-react";
+import { motion } from "motion/react";
+import { FileUp, Image as ImageIcon, Plus, Save, Trash2 } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
+import { Dropzone } from "@/components/ui/Dropzone";
+import { useToast } from "@/components/ui/ToastProvider";
 
 interface Entry {
   id: string;
@@ -20,9 +22,16 @@ interface ServiceOption {
   access_mode: string;
 }
 
+const cmsTabs = [
+  { key: "profile", label: "Profile & Resume" },
+  { key: "entries", label: "Experience & Skills" },
+  { key: "media", label: "Project Media" },
+] as const;
+
 export default function AdminContentCMSPage() {
   const router = useRouter();
-  const [tab, setTab] = useState<"profile" | "entries" | "media">("profile");
+  const toast = useToast();
+  const [tab, setTab] = useState<(typeof cmsTabs)[number]["key"]>("profile");
   const [fullName, setFullName] = useState("");
   const [headline, setHeadline] = useState("");
   const [bio, setBio] = useState("");
@@ -30,7 +39,9 @@ export default function AdminContentCMSPage() {
   const [resumeFile, setResumeFile] = useState<File | null>(null);
 
   const [entries, setEntries] = useState<Entry[]>([]);
-  const [entryType, setEntryType] = useState<"experience" | "education" | "skill" | "achievement">("experience");
+  const [entryType, setEntryType] = useState<
+    "experience" | "education" | "skill" | "achievement"
+  >("experience");
   const [entryTitle, setEntryTitle] = useState("");
   const [entrySubtitle, setEntrySubtitle] = useState("");
   const [entryDesc, setEntryDesc] = useState("");
@@ -40,12 +51,8 @@ export default function AdminContentCMSPage() {
   const [mediaFile, setMediaFile] = useState<File | null>(null);
   const [mediaCaption, setMediaCaption] = useState("");
 
-  const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
   async function loadAll() {
     try {
-      await apiFetch("/api/v1/auth/me");
       const [pubRes, svcRes] = await Promise.all([
         apiFetch<{
           profile: {
@@ -80,8 +87,6 @@ export default function AdminContentCMSPage() {
 
   async function saveProfile(e: FormEvent) {
     e.preventDefault();
-    setError(null);
-    setMessage(null);
     try {
       await apiFetch("/api/v1/admin/content/profile", {
         method: "PUT",
@@ -92,17 +97,15 @@ export default function AdminContentCMSPage() {
           social_links: { github },
         }),
       });
-      setMessage("Portfolio profile updated.");
+      toast.success("Portfolio profile updated.");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to save profile");
+      toast.error(err instanceof ApiError ? err.message : "Failed to save profile");
     }
   }
 
   async function uploadResume(e: FormEvent) {
     e.preventDefault();
     if (!resumeFile) return;
-    setError(null);
-    setMessage(null);
     const form = new FormData();
     form.append("file", resumeFile);
     const res = await fetch("/api/v1/admin/content/resume", {
@@ -111,42 +114,45 @@ export default function AdminContentCMSPage() {
       body: form,
     });
     if (!res.ok) {
-      setError("Resume upload failed");
+      toast.error("Resume upload failed");
       return;
     }
     setResumeFile(null);
-    setMessage("Resume PDF uploaded to S3/Silo.");
+    toast.success("Resume PDF uploaded to S3/Silo.");
   }
 
   async function addEntry(e: FormEvent) {
     e.preventDefault();
-    setError(null);
-    await apiFetch("/api/v1/admin/content/entries", {
-      method: "POST",
-      body: JSON.stringify({
-        entry_type: entryType,
-        title: entryTitle,
-        subtitle: entrySubtitle,
-        description: entryDesc,
-        sort_order: 0,
-      }),
-    });
-    setEntryTitle("");
-    setEntrySubtitle("");
-    setEntryDesc("");
-    await loadAll();
+    try {
+      await apiFetch("/api/v1/admin/content/entries", {
+        method: "POST",
+        body: JSON.stringify({
+          entry_type: entryType,
+          title: entryTitle,
+          subtitle: entrySubtitle,
+          description: entryDesc,
+          sort_order: 0,
+        }),
+      });
+      setEntryTitle("");
+      setEntrySubtitle("");
+      setEntryDesc("");
+      toast.success("Entry added to portfolio.");
+      await loadAll();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to add entry");
+    }
   }
 
   async function deleteEntry(id: string) {
     await apiFetch(`/api/v1/admin/content/entries/${id}`, { method: "DELETE" });
+    toast.info("Entry removed.");
     await loadAll();
   }
 
   async function uploadMedia(e: FormEvent) {
     e.preventDefault();
     if (!mediaFile || !selectedServiceId) return;
-    setError(null);
-    setMessage(null);
     const form = new FormData();
     form.append("file", mediaFile);
     form.append("caption", mediaCaption);
@@ -156,152 +162,136 @@ export default function AdminContentCMSPage() {
       body: form,
     });
     if (!res.ok) {
-      setError("Media upload failed");
+      toast.error("Media upload failed");
       return;
     }
     setMediaFile(null);
     setMediaCaption("");
-    setMessage("Project screenshot/video uploaded.");
+    toast.success("Project screenshot/video uploaded.");
   }
 
   return (
-    <main className="mx-auto min-h-screen max-w-5xl px-6 py-10">
-      <header className="mb-8 flex items-center justify-between border-b border-border pb-5">
-        <div className="flex items-center gap-3">
-          <Link
-            href="/admin"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-muted hover:text-primary"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Admin</span>
-          </Link>
-          <div>
-            <h1 className="text-lg font-semibold text-primary">Content &amp; Portfolio CMS</h1>
-            <p className="text-xs text-muted">
-              Update your public English Stealth Portfolio without touching code.
-            </p>
-          </div>
-        </div>
-      </header>
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-xl font-semibold tracking-tight text-primary">
+          Content &amp; Portfolio CMS
+        </h2>
+        <p className="mt-0.5 text-xs text-muted">
+          Manage your public English Stealth Portfolio profile, resume PDF, and case study media.
+        </p>
+      </div>
 
-      {message && (
-        <div className="mb-5 rounded-lg border border-healthy/40 bg-healthy/10 px-4 py-2.5 text-xs text-healthy">
-          {message}
-        </div>
-      )}
-      {error && (
-        <div className="mb-5 rounded-lg border border-critical/40 bg-critical/10 px-4 py-2.5 text-xs text-critical">
-          {error}
-        </div>
-      )}
-
-      <div className="mb-6 flex gap-2 border-b border-border pb-3">
-        {(
-          [
-            ["profile", "Profile & Resume"],
-            ["entries", "Experience & Skills"],
-            ["media", "Project Media"],
-          ] as const
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setTab(key)}
-            className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
-              tab === key ? "bg-elevated text-primary" : "text-muted hover:bg-surface hover:text-primary"
-            }`}
-          >
-            {label}
-          </button>
-        ))}
+      <div className="inline-flex flex-wrap gap-1 rounded-xl border border-white/[0.07] bg-surface/80 p-1">
+        {cmsTabs.map((t) => {
+          const active = tab === t.key;
+          return (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => setTab(t.key)}
+              className={`relative rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                active ? "text-primary" : "text-muted hover:text-primary"
+              }`}
+            >
+              {active && (
+                <motion.span
+                  layoutId="cms-tab-pill"
+                  transition={{ type: "spring", duration: 0.3, bounce: 0 }}
+                  className="absolute inset-0 rounded-lg border border-white/10 bg-white/[0.08]"
+                />
+              )}
+              <span className="relative z-10">{t.label}</span>
+            </button>
+          );
+        })}
       </div>
 
       {tab === "profile" && (
         <div className="space-y-6">
-          <form onSubmit={saveProfile} className="space-y-4 rounded-xl border border-border bg-surface p-6">
+          <form onSubmit={saveProfile} className="glass-card space-y-4 rounded-2xl p-6">
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="mb-1.5 block text-xs text-muted">Full Name</label>
+                <label className="mb-1.5 block text-xs font-medium text-muted">Full Name</label>
                 <input
                   type="text"
-                  required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-primary focus:border-accent focus:outline-none"
+                  className="input-field py-2 text-xs"
                 />
               </div>
               <div>
-                <label className="mb-1.5 block text-xs text-muted">Headline</label>
+                <label className="mb-1.5 block text-xs font-medium text-muted">Headline</label>
                 <input
                   type="text"
-                  required
                   value={headline}
                   onChange={(e) => setHeadline(e.target.value)}
-                  className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-primary focus:border-accent focus:outline-none"
+                  className="input-field py-2 text-xs"
                 />
               </div>
             </div>
+
             <div>
-              <label className="mb-1.5 block text-xs text-muted">Bio</label>
+              <label className="mb-1.5 block text-xs font-medium text-muted">Bio</label>
               <textarea
                 rows={4}
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
-                className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-primary focus:border-accent focus:outline-none"
+                className="input-field py-2 text-xs"
               />
             </div>
+
             <div>
-              <label className="mb-1.5 block text-xs text-muted">GitHub URL</label>
+              <label className="mb-1.5 block text-xs font-medium text-muted">GitHub URL</label>
               <input
                 type="url"
                 value={github}
                 onChange={(e) => setGithub(e.target.value)}
-                className="w-full rounded-lg border border-border bg-canvas px-3 py-2 font-mono text-xs text-primary focus:border-accent focus:outline-none"
+                className="input-field py-2 font-mono text-xs"
               />
             </div>
+
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:opacity-90"
+              className="btn-press inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent/90"
             >
-              <Save className="h-3.5 w-3.5" />
-              <span>Save Profile</span>
+              <Save className="h-3.5 w-3.5" /> Save Profile
             </button>
           </form>
 
-          <form onSubmit={uploadResume} className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-surface p-6">
-            <div className="flex items-center gap-3">
-              <FileUp className="h-5 w-5 text-accent" />
-              <div>
-                <p className="text-sm font-medium text-primary">Upload Resume PDF</p>
-                <p className="text-xs text-muted">Stored in S3/Silo and served at /api/v1/public/resume</p>
-              </div>
+          <form onSubmit={uploadResume} className="glass-card space-y-4 rounded-2xl p-6">
+            <div className="flex items-center gap-2">
+              <FileUp className="h-4 w-4 text-accent" />
+              <h3 className="text-sm font-semibold text-primary">Upload Resume PDF</h3>
             </div>
-            <div className="flex items-center gap-3">
-              <input
-                type="file"
-                accept="application/pdf"
-                onChange={(e) => setResumeFile(e.target.files?.[0] || null)}
-                className="text-xs text-muted"
-              />
-              <button
-                type="submit"
-                disabled={!resumeFile}
-                className="rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white disabled:opacity-50"
-              >
-                Upload PDF
-              </button>
-            </div>
+            <Dropzone
+              file={resumeFile}
+              onFileSelect={setResumeFile}
+              accept="application/pdf"
+              label="Drop your Resume PDF here or click to browse"
+              hint="Served publicly from /api/v1/public/resume when uploaded"
+            />
+            <button
+              type="submit"
+              disabled={!resumeFile}
+              className="btn-press rounded-xl border border-accent/30 bg-accent/15 px-4 py-2 text-xs font-medium text-accent hover:bg-accent/25 disabled:opacity-50"
+            >
+              Upload Resume PDF
+            </button>
           </form>
         </div>
       )}
 
       {tab === "entries" && (
         <div className="space-y-6">
-          <form onSubmit={addEntry} className="grid gap-3 rounded-xl border border-border bg-surface p-5 sm:grid-cols-4">
+          <form onSubmit={addEntry} className="glass-card grid gap-3 rounded-2xl p-6 sm:grid-cols-2">
             <select
               value={entryType}
-              onChange={(e) => setEntryType(e.target.value as Entry["entry_type"])}
-              className="rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-primary"
+              onChange={(e) =>
+                setEntryType(
+                  e.target.value as "experience" | "education" | "skill" | "achievement"
+                )
+              }
+              className="input-field py-2 text-xs"
             >
               <option value="experience">Experience</option>
               <option value="skill">Skill Group</option>
@@ -313,51 +303,53 @@ export default function AdminContentCMSPage() {
               required
               value={entryTitle}
               onChange={(e) => setEntryTitle(e.target.value)}
-              placeholder="Title (e.g. Backend Engineer)"
-              className="rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-primary"
+              placeholder="Title (e.g. Senior Backend Engineer)"
+              className="input-field py-2 text-xs"
             />
             <input
               type="text"
               value={entrySubtitle}
               onChange={(e) => setEntrySubtitle(e.target.value)}
-              placeholder="Company / Period"
-              className="rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-primary"
+              placeholder="Subtitle / Dates (e.g. 2023 - Present)"
+              className="input-field py-2 text-xs"
             />
-            <button
-              type="submit"
-              className="inline-flex items-center justify-center gap-1 rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>Add Entry</span>
-            </button>
             <input
               type="text"
               value={entryDesc}
               onChange={(e) => setEntryDesc(e.target.value)}
-              placeholder="Description or comma-separated skills..."
-              className="rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-primary sm:col-span-4"
+              placeholder="Description or comma-separated skills"
+              className="input-field py-2 text-xs"
             />
+            <div className="sm:col-span-2">
+              <button
+                type="submit"
+                className="btn-press inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent/90"
+              >
+                <Plus className="h-3.5 w-3.5" /> Add Entry
+              </button>
+            </div>
           </form>
 
-          <div className="space-y-2">
-            {entries.map((e) => (
+          <div className="space-y-2.5">
+            {entries.map((en) => (
               <div
-                key={e.id}
-                className="flex items-center justify-between rounded-lg border border-border bg-surface px-4 py-3 text-xs"
+                key={en.id}
+                className="glass-card flex items-center justify-between rounded-2xl px-5 py-3.5 text-xs"
               >
                 <div>
-                  <span className="mr-2 rounded border border-border bg-canvas px-2 py-0.5 font-mono text-[11px] text-info">
-                    {e.entry_type}
+                  <span className="mr-2.5 rounded-md border border-white/10 bg-canvas px-2 py-0.5 font-mono text-[10px] text-info">
+                    {en.entry_type}
                   </span>
-                  <span className="font-medium text-primary">{e.title}</span>
-                  {e.subtitle && <span className="ml-2 text-muted">· {e.subtitle}</span>}
+                  <span className="font-semibold text-primary">{en.title}</span>
+                  {en.subtitle && <span className="ml-2 text-muted">({en.subtitle})</span>}
                 </div>
                 <button
                   type="button"
-                  onClick={() => deleteEntry(e.id)}
-                  className="text-critical hover:opacity-80"
+                  onClick={() => deleteEntry(en.id)}
+                  className="text-muted transition hover:text-critical"
+                  aria-label={`Delete ${en.title}`}
                 >
-                  <Trash2 className="h-4 w-4" />
+                  <Trash2 className="h-3.5 w-3.5" />
                 </button>
               </div>
             ))}
@@ -366,19 +358,18 @@ export default function AdminContentCMSPage() {
       )}
 
       {tab === "media" && (
-        <form onSubmit={uploadMedia} className="space-y-4 rounded-xl border border-border bg-surface p-6">
+        <form onSubmit={uploadMedia} className="glass-card space-y-4 rounded-2xl p-6">
           <div className="flex items-center gap-2">
             <ImageIcon className="h-4 w-4 text-accent" />
-            <h2 className="text-sm font-medium text-primary">Upload Project Screenshot or Demo Video</h2>
+            <h3 className="text-sm font-semibold text-primary">
+              Upload Project Screenshot or Demo Video
+            </h3>
           </div>
-          <p className="text-xs text-muted">
-            Only services set to Access Mode = Public appear on the Stealth Showcase homepage.
-          </p>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <select
               value={selectedServiceId}
               onChange={(e) => setSelectedServiceId(e.target.value)}
-              className="rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-primary"
+              className="input-field py-2 text-xs"
             >
               {services.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -391,24 +382,25 @@ export default function AdminContentCMSPage() {
               value={mediaCaption}
               onChange={(e) => setMediaCaption(e.target.value)}
               placeholder="Caption (optional)"
-              className="rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-primary"
-            />
-            <input
-              type="file"
-              accept="image/*,video/*"
-              onChange={(e) => setMediaFile(e.target.files?.[0] || null)}
-              className="text-xs text-muted"
+              className="input-field py-2 text-xs"
             />
           </div>
+          <Dropzone
+            file={mediaFile}
+            onFileSelect={setMediaFile}
+            accept="image/*,video/*"
+            label="Drop image or video here or click to browse"
+            hint="Displayed on public showcase project cards"
+          />
           <button
             type="submit"
-            disabled={!mediaFile || !selectedServiceId}
-            className="rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white disabled:opacity-50"
+            disabled={!mediaFile}
+            className="btn-press rounded-xl bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent/90 disabled:opacity-50"
           >
             Upload Media
           </button>
         </form>
       )}
-    </main>
+    </div>
   );
 }

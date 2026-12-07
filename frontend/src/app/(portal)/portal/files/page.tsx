@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
-import { Download, FileText, LogOut, Shield, UserCog } from "lucide-react";
+import { Download, FileText, Shield } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
+import { StatusPill } from "@/components/ui/StatusPill";
 
 interface SharedFile {
   id: string;
@@ -36,80 +36,67 @@ export default function SharedFilesPortalPage() {
       .finally(() => setLoading(false));
   }, [router]);
 
-  async function handleLogout() {
-    await apiFetch("/api/v1/auth/logout", { method: "POST" });
-    router.push("/login");
-  }
-
   return (
-    <main className="mx-auto min-h-screen max-w-3xl px-6 py-12">
-      <header className="mb-8 flex items-center justify-between border-b border-border pb-5">
-        <div className="flex items-center gap-2.5">
-          <Shield className="h-5 w-5 text-accent" />
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.07] pb-5">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent">
+            <Shield className="h-4 w-4" />
+          </div>
           <div>
-            <h1 className="text-lg font-semibold text-primary">Shared Files</h1>
+            <h1 className="text-xl font-semibold tracking-tight text-primary">Shared Files</h1>
             <p className="text-xs text-muted">
-              Isolated read-only access — showing only files shared with you.
+              Isolated read-only access — showing only files explicitly shared with your account.
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2.5">
-          <Link
-            href="/portal/account"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-muted hover:text-primary"
-          >
-            <UserCog className="h-3.5 w-3.5" />
-            <span>Account</span>
-          </Link>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-muted hover:text-primary"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            <span>Sign Out</span>
-          </button>
-        </div>
-      </header>
+        <StatusPill label={`${files.length} Files`} variant="neutral" />
+      </div>
 
-      <section className="space-y-3">
-        {loading ? (
-          <div className="rounded-xl border border-border bg-surface p-6 text-center text-xs text-muted">
-            Loading shared files...
-          </div>
-        ) : files.length === 0 ? (
-          <div className="rounded-xl border border-border bg-surface p-8 text-center text-xs text-muted">
+      {loading ? (
+        <div className="space-y-3">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="glass-card h-20 animate-pulse rounded-2xl" />
+          ))}
+        </div>
+      ) : files.length === 0 ? (
+        <div className="glass-card rounded-2xl p-10 text-center">
+          <FileText className="mx-auto mb-3 h-6 w-6 text-muted" />
+          <p className="text-sm font-medium text-primary">No shared files</p>
+          <p className="mt-1 text-xs text-muted">
             No files have been shared with your account yet.
-          </div>
-        ) : (
-          files.map((file) => (
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {files.map((file) => (
             <div
               key={file.id}
-              className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-surface p-5"
+              className="glass-card flex flex-wrap items-center justify-between gap-4 rounded-2xl px-5 py-4"
             >
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-canvas">
-                  <FileText className="h-5 w-5 text-info" />
+              <div className="flex min-w-0 items-center gap-3.5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-canvas">
+                  <FileText className="h-4 w-4 text-accent" />
                 </div>
-                <div>
-                  <p className="font-mono text-sm text-primary">{file.display_name}</p>
-                  <p className="text-xs text-muted">
-                    {formatBytes(file.size_bytes)} · Shared{" "}
-                    {new Date(file.created_at).toLocaleDateString()}
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-primary">{file.display_name}</p>
+                  <p className="mt-0.5 font-mono text-[11px] text-muted tabular-nums">
+                    {formatBytes(file.size_bytes)} · {file.mime_type || "application/octet-stream"}
                   </p>
                 </div>
               </div>
+
               <a
                 href={`/api/v1/files/${file.id}/download`}
-                className="inline-flex items-center gap-2 rounded-lg bg-accent px-3.5 py-2 text-xs font-medium text-white hover:opacity-90"
+                className="btn-press inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent/90"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>Download</span>
               </a>
             </div>
-          ))
-        )}
-      </section>
-    </main>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
