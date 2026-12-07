@@ -70,8 +70,8 @@ func FormatHealthReport(snap monitoring.Snapshot) string {
 	return fmt.Sprintf(
 		"%s <b>Personal Tech Hub — Health Report</b>\n"+
 			"━━━━━━━━━━━━━━━━━━━━\n"+
-			"⚡ <b>CPU:</b>   <code>%5.1f%%</code>  <code>%s</code>\n"+
-			"🧠 <b>RAM:</b>   <code>%5.1f%%</code>  <code>%s</code>\n"+
+			"🧠 <b>CPU:</b>   <code>%5.1f%%</code>  <code>%s</code>\n"+
+			"🧱 <b>RAM:</b>   <code>%5.1f%%</code>  <code>%s</code>\n"+
 			"        └ <code>%.2f / %.2f GB</code>\n"+
 			"💾 <b>Disk:</b>  <code>%5.1f%%</code>  <code>%s</code>\n"+
 			"🐳 <b>Containers:</b> <code>%d / %d running</code>\n"+
