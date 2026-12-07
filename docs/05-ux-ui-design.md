@@ -1,7 +1,7 @@
 # فاز ۵: طراحی تجربه و رابط کاربری (UX/UI Design) — Personal Tech Hub
 
 - **مرحله:** فاز ۵ (طراحی سیستم بصری، معماری اطلاعات، جریان‌های کاربری و وایرفریم‌ها)
-- **وضعیت:** نهایی‌شده (v1.1)
+- **وضعیت:** نهایی‌شده (v1.2)
 - **تاریخ:** 2026-12-07
 - **زبان رابط کاربری:** انگلیسی (`English`) | **تم پیش‌فرض:** `Dark-First`
 
@@ -49,6 +49,7 @@
 | `/pass/[token]` | Recruiter Pass Gateway | `Recruiter` | `v2.0` | اعتبارسنجی خودکار توکن رزومه و انتقال به `/portal` |
 | `/portal` | User Workspace | `User` / `Recruiter` | `v1.0` | صفحه خوش‌آمد و خلاصه دسترسی‌های مجاز |
 | `/portal/files` | Shared Files | `User` / `Recruiter` | `v1.0` | نمایش **فقط** فایل‌ها/پوشه‌های مجاز (فقط دانلود) |
+| `/portal/account` | Account & Security | `User` | `v1.0` | تغییر رمز عبور و دکمه `Revoke All Sessions` برای خروج از تمام دستگاه‌ها |
 | `/portal/apps` | Hosted Apps & AI Demos | `User` / `Recruiter` | `v2.0` | نمایش فقط سرویس‌های مجاز همراه با وضعیت Quota |
 | `/admin` | Command Center | `Admin` | `v1.0` | نمای کلی سرور، سرویس‌ها، هشدارها و رویدادهای اخیر |
 | `/admin/services` | Services & Projects | `Admin` | `v1.0` | لیست پروژه‌ها، Kill Switch و ثبت سرویس جدید |
@@ -58,7 +59,7 @@
 | `/admin/monitoring` | Monitoring & Alerts | `Admin` | `v1.0` | متریک‌ها، لینک Grafana و تنظیمات ربات تلگرام |
 | `/admin/audit` | Audit Logs | `Admin` | `v1.0` | جدول تغییرناپذیر و قابل فیلتر رویدادها |
 | `/admin/content` | Content & Portfolio CMS | `Admin` | `v3.0` | مدیریت پروفایل، سوابق، مهارت‌ها، رزومه PDF و تصاویر/ویدئوهای پروژه‌ها بدون تغییر کد |
-| `/admin/settings` | Platform Settings | `Admin` | `v1.0` | تنظیمات 2FA، آستانه‌های هشدار، بازه گزارش تلگرام، SEO/برندینگ و متن صفحات سیستمی |
+| `/admin/settings` | Platform Settings | `Admin` | `v1.0` | تنظیمات 2FA و کدهای بازیابی، بکاپ و دانلود آن، Retention Policy، آستانه‌های هشدار، بازه گزارش تلگرام، SEO و متن صفحات سیستمی |
 
 ---
 

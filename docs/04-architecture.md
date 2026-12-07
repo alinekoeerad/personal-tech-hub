@@ -1,7 +1,7 @@
 # فاز ۴: معماری سیستم و انتخاب تکنولوژی (System Architecture & Tech Stack) — Personal Tech Hub
 
 - **مرحله:** فاز ۴ (معماری سیستم، مدل داده و استک تکنولوژی)
-- **وضعیت:** نهایی‌شده (v1.1)
+- **وضعیت:** نهایی‌شده (v1.2)
 - **تاریخ:** 2026-12-07
 
 ---
@@ -121,6 +121,8 @@ erDiagram
     USERS ||--o{ FILE_ACL : has
     USERS ||--o{ AI_QUOTAS : has
     USERS ||--o{ AUDIT_LOGS : triggers
+    USERS ||--o{ USER_RECOVERY_CODES : secures
+    USERS ||--o{ USER_SESSIONS : maintains
     PROJECTS_SERVICES ||--o{ SERVICE_ACL : restricts
     PROJECTS_SERVICES ||--o{ SERVICE_SECRETS : stores
     PROJECTS_SERVICES ||--o{ AI_QUOTAS : enforces
@@ -257,6 +259,34 @@ erDiagram
         timestamp updated_at
     }
 
+    USER_RECOVERY_CODES {
+        uuid id PK
+        uuid user_id FK
+        string code_hash UK
+        boolean is_used
+        timestamp used_at
+    }
+
+    USER_SESSIONS {
+        uuid id PK
+        uuid user_id FK
+        string token_hash UK
+        string ip_address
+        string user_agent
+        timestamp expires_at
+        boolean is_revoked
+        timestamp created_at
+    }
+
+    BACKUP_RUNS {
+        uuid id PK
+        string backup_type "postgres | minio | full"
+        string status "success | failed"
+        string s3_key
+        bigint size_bytes
+        timestamp created_at
+    }
+
     AUDIT_LOGS {
         bigint id PK
         uuid actor_user_id FK
@@ -284,6 +314,8 @@ erDiagram
 - **2FA و رمزنگاری:** ورود ادمین نیازمند TOTP 2FA است؛ رمزهای عبور با **Argon2id** هش می‌شوند و متغیرهای `service_secrets` پیش از ذخیره در PostgreSQL با **AES-256-GCM** رمزنگاری می‌گردند.
 - **محدودسازی Docker Socket:** کانتینر `Go Core` به `docker.sock` دسترسی مستقیم ندارد و فقط از طریق `Docker Socket Proxy` با مجوزهای مشخص (`CONTAINERS=1`, `INFO=1`, `IMAGES=1`, `ALLOW_START=1`, `ALLOW_STOP=1`, `ALLOW_RESTARTS=1`) کار می‌کند.
 - **آمادگی لوکال تا VPS:** تمام سرویس‌ها روی لوکال با یک `docker-compose.yml` و دامنه‌های `*.localhost` اجرا می‌شوند؛ در پایان `v1.0` با تغییر متغیرهای `.env` (تنظیم دامنه و ایمیل Let's Encrypt) بدون تغییر کد روی VPS مستقر می‌گردند.
+- **بکاپ خودکار و بازیابی:** اجرای روزانه Backup Worker (`pg_dump` + اسنپ‌شات MinIO)، ثبت نتیجه در `backup_runs` و امکان دانلود امن از پنل ادمین (همراه با هشدار تلگرام در صورت خطای بکاپ).
+- **سیاست نگهداری داده (Retention):** تنظیم `--storage.tsdb.retention.time=30d` روی Prometheus و پاک‌سازی/آرشیو خودکار `audit_logs` قدیمی‌تر از ۶ تا ۱۲ ماه.
 
 ---
 
