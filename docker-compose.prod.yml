@@ -5,6 +5,7 @@ services:
       - "--api.insecure=false"
       - "--providers.docker=true"
       - "--providers.docker.exposedbydefault=false"
+      - "--providers.docker.network=pth-edge-net"
       - "--providers.file.directory=/etc/traefik/dynamic"
       - "--entrypoints.web.address=:80"
       - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
@@ -29,6 +30,7 @@ services:
     environment:
       APP_ENV: production
       CORS_ALLOWED_ORIGIN: https://${DOMAIN}
+      GRAFANA_PUBLIC_URL: https://grafana.${DOMAIN}
     labels:
       - "traefik.http.routers.backend.rule=Host(`api.${DOMAIN}`) || (Host(`${DOMAIN}`) && PathPrefix(`/api`))"
       - "traefik.http.routers.backend.entrypoints=websecure"
@@ -39,6 +41,9 @@ services:
       - "traefik.http.routers.minio.rule=Host(`s3.${DOMAIN}`)"
       - "traefik.http.routers.minio.entrypoints=websecure"
       - "traefik.http.routers.minio.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.minio-console.rule=Host(`s3-console.${DOMAIN}`)"
+      - "traefik.http.routers.minio-console.entrypoints=websecure"
+      - "traefik.http.routers.minio-console.tls.certresolver=letsencrypt"
 
   grafana:
     labels:

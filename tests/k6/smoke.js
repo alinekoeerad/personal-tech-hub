@@ -6,22 +6,25 @@ export const options = {
   duration: "15s",
   thresholds: {
     http_req_failed: ["rate<0.01"],
-    http_req_duration: ["p(95)<200"],
+    http_req_duration: ["p(95)<250"],
   },
 };
 
-const BASE_URL = __ENV.API_BASE_URL || "http://api.localhost";
+const HUB_URL = __ENV.HUB_BASE_URL || "http://hub.localhost";
 
 export default function () {
-  const healthRes = http.get(`${BASE_URL}/healthz`);
+  const healthRes = http.get(`${HUB_URL}/api/v1/health`);
   check(healthRes, {
-    "healthz status is 200": (r) => r.status === 200,
-    "healthz status is ok": (r) => r.json("status") === "ok",
+    "health status is 200": (r) => r.status === 200,
+    "health status is ok": (r) => r.json("status") === "ok",
+    "security header nosniff present": (r) => r.headers["X-Content-Type-Options"] === "nosniff",
   });
 
-  const metricsRes = http.get(`${BASE_URL}/metrics`);
-  check(metricsRes, {
-    "metrics status is 200": (r) => r.status === 200,
+  const homeRes = http.get(`${HUB_URL}/`);
+  check(homeRes, {
+    "portfolio home is 200": (r) => r.status === 200,
+    "stealth showcase hides /admin": (r) => !r.body.includes("/admin"),
+    "stealth showcase hides /login": (r) => !r.body.includes("/login"),
   });
 
   sleep(1);

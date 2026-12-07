@@ -17,6 +17,7 @@ import (
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/dockerops"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/files"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/monitoring"
+	"github.com/alinekoeerad/personal-tech-hub/backend/internal/ratelimit"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/services"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/settings"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/storage"
@@ -84,11 +85,12 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/v1/health", s.handleHealth)
 	s.mux.HandleFunc("GET /metrics", s.handleMetrics)
 
+	authLimiter := ratelimit.New(15, 5*time.Minute)
 	authHandler := auth.NewHandler(s.pool, s.cfg, s.logger)
-	s.mux.HandleFunc("POST /api/v1/auth/login", authHandler.HandleLogin)
+	s.mux.HandleFunc("POST /api/v1/auth/login", authLimiter.Middleware(authHandler.HandleLogin))
 	s.mux.HandleFunc("POST /api/v1/auth/2fa/setup", authHandler.Handle2FASetup)
-	s.mux.HandleFunc("POST /api/v1/auth/2fa/enable", authHandler.Handle2FAEnable)
-	s.mux.HandleFunc("POST /api/v1/auth/2fa/verify", authHandler.Handle2FAVerify)
+	s.mux.HandleFunc("POST /api/v1/auth/2fa/enable", authLimiter.Middleware(authHandler.Handle2FAEnable))
+	s.mux.HandleFunc("POST /api/v1/auth/2fa/verify", authLimiter.Middleware(authHandler.Handle2FAVerify))
 	s.mux.HandleFunc("POST /api/v1/auth/logout", authHandler.HandleLogout)
 	s.mux.HandleFunc("GET /api/v1/auth/me", authHandler.RequireAuth(authHandler.HandleMe))
 	s.mux.HandleFunc("POST /api/v1/auth/revoke-all", authHandler.RequireAuth(authHandler.HandleRevokeAllSessions))
@@ -149,7 +151,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	payload := healthResponse{
 		Status:    "ok",
 		Service:   "personal-tech-hub-core",
-		Version:   "0.5.0-sprint4",
+		Version:   "1.0.0",
 		Env:       s.cfg.AppEnv,
 		Timestamp: time.Now().UTC().Format(time.RFC3339),
 	}
