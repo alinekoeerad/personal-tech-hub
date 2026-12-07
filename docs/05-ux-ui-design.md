@@ -1,7 +1,7 @@
 # فاز ۵: طراحی تجربه و رابط کاربری (UX/UI Design) — Personal Tech Hub
 
 - **مرحله:** فاز ۵ (طراحی سیستم بصری، معماری اطلاعات، جریان‌های کاربری و وایرفریم‌ها)
-- **وضعیت:** نهایی‌شده (v1.0)
+- **وضعیت:** نهایی‌شده (v1.1)
 - **تاریخ:** 2026-12-07
 - **زبان رابط کاربری:** انگلیسی (`English`) | **تم پیش‌فرض:** `Dark-First`
 
@@ -57,7 +57,8 @@
 | `/admin/users` | Users & Recruiter Passes | `Admin` | `v1.0` / `v2.0` | ساخت اکانت، تخصیص دسترسی، مدیریت Recruiter Pass |
 | `/admin/monitoring` | Monitoring & Alerts | `Admin` | `v1.0` | متریک‌ها، لینک Grafana و تنظیمات ربات تلگرام |
 | `/admin/audit` | Audit Logs | `Admin` | `v1.0` | جدول تغییرناپذیر و قابل فیلتر رویدادها |
-| `/admin/settings` | Platform Settings | `Admin` | `v1.0` | تنظیمات 2FA، بازه گزارش تلگرام و کلیدهای پایه |
+| `/admin/content` | Content & Portfolio CMS | `Admin` | `v3.0` | مدیریت پروفایل، سوابق، مهارت‌ها، رزومه PDF و تصاویر/ویدئوهای پروژه‌ها بدون تغییر کد |
+| `/admin/settings` | Platform Settings | `Admin` | `v1.0` | تنظیمات 2FA، آستانه‌های هشدار، بازه گزارش تلگرام، SEO/برندینگ و متن صفحات سیستمی |
 
 ---
 
@@ -118,8 +119,8 @@ flowchart LR
 | Users & Pass  |  SERVICES STATUS                       [+ New Service]|
 | Monitoring    |  +--------------------------------------------------+ |
 | Audit Logs    |  | ai-agent-1   | Running | 120ms | [Restart][Logs] | |
-| Settings      |  | remote-desk  | Running |  45ms | [Restart][Logs] | |
-|               |  | load-tester  | Stopped |   --  | [Start]  [Logs] | |
+| Content CMS   |  | remote-desk  | Running |  45ms | [Restart][Logs] | |
+| Settings      |  | load-tester  | Stopped |   --  | [Start]  [Logs] | |
 |               |  +--------------------------------------------------+ |
 |               |                                                       |
 |               |  RECENT AUDIT LOGS & ALERTS                           |
@@ -181,6 +182,22 @@ Client View (/portal/files) — Strict Isolation:
 | | Agentic AI Workflow Engine    | | Distributed Load Analyzer       | |
 | | Go · Python · Docker          | | k6 · Prometheus · Grafana       | |
 | +-------------------------------+ +---------------------------------+ |
++-----------------------------------------------------------------------+
+```
+
+### ۴.۵ مدیریت محتوای Portfolio و تنظیمات پویا (`/admin/content`)
+
+```text
++-----------------------------------------------------------------------+
+| Content & Portfolio CMS                              [Save Changes]   |
++-----------------------------------------------------------------------+
+| Tabs: [ Profile & Hero ] [ Experience & Skills ] [ Project Media ] [ Resume PDF ]
++-----------------------------------------------------------------------+
+| Full Name: [ Ali Nekoeerad           ]                                |
+| Headline:  [ Senior Software & AI Systems Engineer                   ] |
+| Bio (Markdown):                                                       |
+| [ Building resilient infrastructure and agentic AI systems...        ] |
+| Avatar: [avatar.webp] [Replace]   Resume PDF: [resume-v3.pdf] [Upload]|
 +-----------------------------------------------------------------------+
 ```
 

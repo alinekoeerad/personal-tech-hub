@@ -1,7 +1,7 @@
 # فاز ۴: معماری سیستم و انتخاب تکنولوژی (System Architecture & Tech Stack) — Personal Tech Hub
 
 - **مرحله:** فاز ۴ (معماری سیستم، مدل داده و استک تکنولوژی)
-- **وضعیت:** نهایی‌شده (v1.0)
+- **وضعیت:** نهایی‌شده (v1.1)
 - **تاریخ:** 2026-12-07
 
 ---
@@ -124,6 +124,7 @@ erDiagram
     PROJECTS_SERVICES ||--o{ SERVICE_ACL : restricts
     PROJECTS_SERVICES ||--o{ SERVICE_SECRETS : stores
     PROJECTS_SERVICES ||--o{ AI_QUOTAS : enforces
+    PROJECTS_SERVICES ||--o{ PROJECT_MEDIA : displays
     FILES_METADATA ||--o{ FILE_ACL : restricts
 
     USERS {
@@ -206,6 +207,54 @@ erDiagram
         uuid user_id FK
         boolean can_download
         timestamp expires_at
+    }
+
+    PORTFOLIO_PROFILE {
+        uuid id PK
+        string full_name
+        string headline
+        text bio_markdown
+        string avatar_s3_key
+        string resume_pdf_s3_key
+        jsonb social_links
+        timestamp updated_at
+    }
+
+    PORTFOLIO_ENTRIES {
+        uuid id PK
+        string entry_type "experience | education | skill | achievement"
+        string title
+        string subtitle
+        text description
+        int sort_order
+        jsonb metadata
+        timestamp updated_at
+    }
+
+    PROJECT_MEDIA {
+        uuid id PK
+        uuid service_id FK
+        string media_type "image | video"
+        string s3_key
+        string caption
+        int sort_order
+        timestamp created_at
+    }
+
+    ALERT_RULES {
+        uuid id PK
+        string metric_name "cpu | ram | disk | service_down | failed_login"
+        float threshold_value
+        boolean is_enabled
+        int cooldown_minutes
+        timestamp updated_at
+    }
+
+    SYSTEM_SETTINGS {
+        string key PK
+        jsonb value_json
+        string category "telegram | seo | system_messages | security"
+        timestamp updated_at
     }
 
     AUDIT_LOGS {
