@@ -17,27 +17,49 @@ import {
 } from "lucide-react";
 import { apiFetch, AuthUser } from "@/lib/api";
 
+interface OverviewMetrics {
+  cpu_percent: number;
+  ram_percent: number;
+  ram_used_gb: number;
+  ram_total_gb: number;
+  disk_percent: number;
+  running_containers: number;
+  total_containers: number;
+}
+
+interface ServiceSummary {
+  id: string;
+  name: string;
+  live_state: string;
+  maintenance_mode: boolean;
+}
+
+interface AuditSummary {
+  id: number;
+  actor_email: string;
+  actor_type: string;
+  action: string;
+  created_at: string;
+}
+
 const navItems = [
   { label: "Overview", href: "/admin", icon: LayoutDashboard, active: true },
   { label: "Services", href: "/admin/services", icon: Server, active: false },
   { label: "File Server", href: "/admin/files", icon: FolderOpen, active: false },
   { label: "Users & Pass", href: "/admin/users", icon: Users, active: false },
-  { label: "Monitoring", href: "/admin", icon: Activity, active: false },
-  { label: "Audit Logs", href: "/admin", icon: ScrollText, active: false },
+  { label: "Monitoring", href: "/admin/monitoring", icon: Activity, active: false },
+  { label: "Audit Logs", href: "/admin/audit", icon: ScrollText, active: false },
   { label: "Content CMS", href: "/admin", icon: FileText, active: false },
-  { label: "Settings", href: "/admin", icon: Settings, active: false },
-];
-
-const kpis = [
-  { label: "CPU Usage", value: "--%", detail: "Prometheus pending Sprint 4" },
-  { label: "Memory", value: "-- / 8 GB", detail: "cAdvisor ready" },
-  { label: "Disk", value: "--%", detail: "Node Exporter ready" },
-  { label: "Telegram Bot", value: "Standby", detail: "30m report in Sprint 4" },
+  { label: "Settings", href: "/admin/settings", icon: Settings, active: false },
 ];
 
 export default function AdminDashboardPage() {
   const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [overview, setOverview] = useState<OverviewMetrics | null>(null);
+  const [tgConfigured, setTgConfigured] = useState(false);
+  const [services, setServices] = useState<ServiceSummary[]>([]);
+  const [logs, setLogs] = useState<AuditSummary[]>([]);
 
   useEffect(() => {
     apiFetch<{ user: AuthUser }>("/api/v1/auth/me")
@@ -47,6 +69,21 @@ export default function AdminDashboardPage() {
           return;
         }
         setUser(res.user);
+        return Promise.all([
+          apiFetch<{ overview: OverviewMetrics; telegram_configured: boolean }>(
+            "/api/v1/admin/monitoring/overview"
+          ),
+          apiFetch<{ services: ServiceSummary[] }>("/api/v1/admin/services"),
+          apiFetch<{ logs: AuditSummary[] }>("/api/v1/admin/audit?limit=5"),
+        ]);
+      })
+      .then((results) => {
+        if (!results) return;
+        const [monRes, svcRes, audRes] = results;
+        setOverview(monRes.overview);
+        setTgConfigured(monRes.telegram_configured);
+        setServices(svcRes.services);
+        setLogs(audRes.logs);
       })
       .catch(() => router.push("/login"));
   }, [router]);
@@ -106,30 +143,104 @@ export default function AdminDashboardPage() {
           </div>
           <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 font-mono text-xs text-healthy">
             <span className="h-2 w-2 rounded-full bg-healthy" />
-            Core Ready
+            {tgConfigured ? "Telegram Bot Active" : "Core v1.0 Live"}
           </span>
         </header>
 
         <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {kpis.map((kpi) => (
-            <div key={kpi.label} className="rounded-xl border border-border bg-surface p-4">
-              <p className="text-xs text-muted">{kpi.label}</p>
-              <p className="mt-2 font-mono text-2xl font-semibold">{kpi.value}</p>
-              <p className="mt-1 text-xs text-muted">{kpi.detail}</p>
-            </div>
-          ))}
+          <div className="rounded-xl border border-border bg-surface p-4">
+            <p className="text-xs text-muted">CPU Usage</p>
+            <p className="mt-2 font-mono text-2xl font-semibold">
+              {overview ? `${overview.cpu_percent}%` : "--%"}
+            </p>
+            <p className="mt-1 text-xs text-muted">Prometheus Node Exporter</p>
+          </div>
+          <div className="rounded-xl border border-border bg-surface p-4">
+            <p className="text-xs text-muted">Memory</p>
+            <p className="mt-2 font-mono text-2xl font-semibold">
+              {overview ? `${overview.ram_percent}%` : "--%"}
+            </p>
+            <p className="mt-1 text-xs text-muted">
+              {overview ? `${overview.ram_used_gb} / ${overview.ram_total_gb} GB` : "Loading..."}
+            </p>
+          </div>
+          <div className="rounded-xl border border-border bg-surface p-4">
+            <p className="text-xs text-muted">Disk Usage</p>
+            <p className="mt-2 font-mono text-2xl font-semibold">
+              {overview ? `${overview.disk_percent}%` : "--%"}
+            </p>
+            <p className="mt-1 text-xs text-muted">Root Filesystem</p>
+          </div>
+          <div className="rounded-xl border border-border bg-surface p-4">
+            <p className="text-xs text-muted">Containers</p>
+            <p className="mt-2 font-mono text-2xl font-semibold">
+              {overview ? `${overview.running_containers} / ${overview.total_containers}` : "--"}
+            </p>
+            <p className="mt-1 text-xs text-muted">Docker Socket Proxy</p>
+          </div>
         </section>
 
-        <section className="mt-6 rounded-xl border border-border bg-surface p-5">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-sm font-medium">Registered Services</h2>
-            <span className="font-mono text-xs text-muted">Docker Socket Proxy</span>
-          </div>
-          <p className="text-sm text-muted">
-            Service registry, Start/Stop/Restart controls, and live log streaming will be wired in
-            Sprint 3.
-          </p>
-        </section>
+        <div className="mt-6 grid gap-6 lg:grid-cols-2">
+          <section className="rounded-xl border border-border bg-surface p-5">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-sm font-medium">Registered Services</h2>
+              <Link href="/admin/services" className="font-mono text-xs text-accent hover:underline">
+                Manage &rarr;
+              </Link>
+            </div>
+            {services.length === 0 ? (
+              <p className="text-xs text-muted">No services registered yet.</p>
+            ) : (
+              <div className="space-y-2.5">
+                {services.slice(0, 5).map((s) => (
+                  <Link
+                    key={s.id}
+                    href={`/admin/services/${s.id}`}
+                    className="flex items-center justify-between rounded-lg border border-border bg-canvas px-3.5 py-2.5 text-xs hover:bg-elevated"
+                  >
+                    <span className="font-medium text-primary">{s.name}</span>
+                    <span
+                      className={`font-mono ${
+                        s.live_state === "running" ? "text-healthy" : "text-muted"
+                      }`}
+                    >
+                      {s.maintenance_mode ? "PAUSED" : s.live_state}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="rounded-xl border border-border bg-surface p-5">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-sm font-medium">Recent Audit Activity</h2>
+              <Link href="/admin/audit" className="font-mono text-xs text-accent hover:underline">
+                View All &rarr;
+              </Link>
+            </div>
+            {logs.length === 0 ? (
+              <p className="text-xs text-muted">No audit events recorded yet.</p>
+            ) : (
+              <div className="space-y-2">
+                {logs.map((l) => (
+                  <div
+                    key={l.id}
+                    className="flex items-center justify-between rounded-lg border border-border bg-canvas px-3.5 py-2 text-xs"
+                  >
+                    <div>
+                      <span className="font-mono text-info">{l.action}</span>
+                      <span className="ml-2 text-muted">{l.actor_email || l.actor_type}</span>
+                    </div>
+                    <span className="font-mono text-[11px] text-muted">
+                      {new Date(l.created_at).toLocaleTimeString()}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
       </main>
     </div>
   );

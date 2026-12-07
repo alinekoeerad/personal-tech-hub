@@ -21,6 +21,10 @@ type Config struct {
 	S3Bucket             string
 	S3UseSSL             bool
 	DockerProxyURL       string
+	PrometheusURL        string
+	GrafanaPublicURL     string
+	TelegramBotToken     string
+	TelegramAdminChatID  string
 }
 
 // Load reads configuration from environment variables with safe local defaults.
@@ -45,6 +49,10 @@ func Load() Config {
 		S3Bucket:             getEnv("S3_BUCKET", "pth-files"),
 		S3UseSSL:             getEnv("S3_USE_SSL", "false") == "true",
 		DockerProxyURL:       getEnv("DOCKER_PROXY_URL", "http://docker-socket-proxy:2375"),
+		PrometheusURL:        getEnv("PROMETHEUS_URL", "http://prometheus:9090"),
+		GrafanaPublicURL:     getEnv("GRAFANA_PUBLIC_URL", "http://grafana.localhost"),
+		TelegramBotToken:     getEnv("TELEGRAM_BOT_TOKEN", ""),
+		TelegramAdminChatID:  getEnv("TELEGRAM_ADMIN_CHAT_ID", ""),
 	}
 }
 

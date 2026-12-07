@@ -193,6 +193,10 @@ services:
       S3_BUCKET: ${MINIO_BUCKET_FILES:-pth-files}
       S3_USE_SSL: "false"
       DOCKER_PROXY_URL: http://docker-socket-proxy:2375
+      PROMETHEUS_URL: http://prometheus:9090
+      GRAFANA_PUBLIC_URL: ${GRAFANA_PUBLIC_URL:-http://grafana.localhost}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_ADMIN_CHAT_ID: ${TELEGRAM_ADMIN_CHAT_ID:-}
     depends_on:
       postgres:
         condition: service_healthy

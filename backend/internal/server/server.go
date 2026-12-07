@@ -10,22 +10,30 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/alinekoeerad/personal-tech-hub/backend/internal/audit"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/auth"
+	"github.com/alinekoeerad/personal-tech-hub/backend/internal/backup"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/config"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/dockerops"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/files"
+	"github.com/alinekoeerad/personal-tech-hub/backend/internal/monitoring"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/services"
+	"github.com/alinekoeerad/personal-tech-hub/backend/internal/settings"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/storage"
+	"github.com/alinekoeerad/personal-tech-hub/backend/internal/telegram"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/users"
 )
 
-// Server wraps HTTP routing, metrics, database pool, storage, dockerops, and runtime configuration.
+// Server wraps HTTP routing, metrics, and all core dependencies.
 type Server struct {
 	cfg          config.Config
 	logger       *slog.Logger
 	pool         *pgxpool.Pool
 	storage      *storage.Client
 	docker       *dockerops.Client
+	mon          *monitoring.Service
+	tgBot        *telegram.Bot
+	backupSvc    *backup.Service
 	mux          *http.ServeMux
 	startedAt    time.Time
 	requestCount atomic.Uint64
@@ -39,14 +47,26 @@ type healthResponse struct {
 	Timestamp string `json:"timestamp"`
 }
 
-// New constructs a configured HTTP server with Sprint 1, 2, and 3 endpoints.
-func New(cfg config.Config, pool *pgxpool.Pool, storageClient *storage.Client, dockerClient *dockerops.Client, logger *slog.Logger) *Server {
+// New constructs a configured HTTP server with Sprint 1–4 endpoints.
+func New(
+	cfg config.Config,
+	pool *pgxpool.Pool,
+	storageClient *storage.Client,
+	dockerClient *dockerops.Client,
+	monSvc *monitoring.Service,
+	tgBot *telegram.Bot,
+	backupSvc *backup.Service,
+	logger *slog.Logger,
+) *Server {
 	s := &Server{
 		cfg:       cfg,
 		logger:    logger,
 		pool:      pool,
 		storage:   storageClient,
 		docker:    dockerClient,
+		mon:       monSvc,
+		tgBot:     tgBot,
+		backupSvc: backupSvc,
 		mux:       http.NewServeMux(),
 		startedAt: time.Now().UTC(),
 	}
@@ -100,6 +120,26 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("DELETE /api/v1/admin/services/{id}/acl/{userId}", authHandler.RequireAdmin(servicesHandler.HandleRevokeACL))
 	s.mux.HandleFunc("POST /api/v1/admin/services/{id}/container/{action}", authHandler.RequireAdmin(servicesHandler.HandleContainerAction))
 	s.mux.HandleFunc("GET /api/v1/admin/services/{id}/logs", authHandler.RequireAdmin(servicesHandler.HandleLogs))
+
+	if s.mon != nil {
+		s.mux.HandleFunc("GET /api/v1/admin/monitoring/overview", authHandler.RequireAdmin(s.mon.HandleOverview))
+		s.mux.HandleFunc("GET /api/v1/admin/monitoring/rules", authHandler.RequireAdmin(s.mon.HandleListRules))
+		s.mux.HandleFunc("PATCH /api/v1/admin/monitoring/rules/{metric}", authHandler.RequireAdmin(s.mon.HandleUpdateRule))
+	}
+	if s.tgBot != nil {
+		s.mux.HandleFunc("POST /api/v1/admin/monitoring/telegram/test", authHandler.RequireAdmin(s.tgBot.HandleTestReport))
+	}
+	if s.pool != nil {
+		s.mux.HandleFunc("GET /api/v1/admin/audit", authHandler.RequireAdmin(audit.HandleAdminList(s.pool)))
+	}
+	if s.backupSvc != nil {
+		s.mux.HandleFunc("GET /api/v1/admin/backups", authHandler.RequireAdmin(s.backupSvc.HandleList))
+		s.mux.HandleFunc("POST /api/v1/admin/backups/run", authHandler.RequireAdmin(s.backupSvc.HandleRun))
+		s.mux.HandleFunc("GET /api/v1/admin/backups/{id}/download", authHandler.RequireAdmin(s.backupSvc.HandleDownload))
+	}
+	settingsHandler := settings.NewHandler(s.pool, s.logger)
+	s.mux.HandleFunc("GET /api/v1/admin/settings", authHandler.RequireAdmin(settingsHandler.HandleList))
+	s.mux.HandleFunc("PUT /api/v1/admin/settings/{key}", authHandler.RequireAdmin(settingsHandler.HandleUpdate))
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
@@ -109,7 +149,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	payload := healthResponse{
 		Status:    "ok",
 		Service:   "personal-tech-hub-core",
-		Version:   "0.4.0-sprint3",
+		Version:   "0.5.0-sprint4",
 		Env:       s.cfg.AppEnv,
 		Timestamp: time.Now().UTC().Format(time.RFC3339),
 	}

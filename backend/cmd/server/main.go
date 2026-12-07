@@ -10,11 +10,15 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/alinekoeerad/personal-tech-hub/backend/internal/audit"
+	"github.com/alinekoeerad/personal-tech-hub/backend/internal/backup"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/config"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/db"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/dockerops"
+	"github.com/alinekoeerad/personal-tech-hub/backend/internal/monitoring"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/server"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/storage"
+	"github.com/alinekoeerad/personal-tech-hub/backend/internal/telegram"
 )
 
 func main() {
@@ -48,8 +52,15 @@ func main() {
 	}
 
 	dockerClient := dockerops.New(cfg.DockerProxyURL)
+	monSvc := monitoring.NewService(pool, dockerClient, cfg, logger)
+	tgBot := telegram.NewBot(pool, monSvc, cfg, logger)
+	backupSvc := backup.NewService(pool, storageClient, logger)
 
-	srv := server.New(cfg, pool, storageClient, dockerClient, logger)
+	go tgBot.StartScheduler(ctx)
+	go audit.StartRetentionWorker(ctx, pool, logger)
+	go backupSvc.StartDailyScheduler(ctx)
+
+	srv := server.New(cfg, pool, storageClient, dockerClient, monSvc, tgBot, backupSvc, logger)
 	httpServer := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           srv.Handler(),
