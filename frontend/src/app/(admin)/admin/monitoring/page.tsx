@@ -32,6 +32,22 @@ export default function AdminMonitoringPage() {
   const [rules, setRules] = useState<AlertRule[]>([]);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [lastUpdated, setLastUpdated] = useState<string>("");
+
+  async function refreshOverview() {
+    try {
+      const ovRes = await apiFetch<{ overview: Overview; telegram_configured: boolean }>(
+        "/api/v1/admin/monitoring/overview"
+      );
+      setOverview(ovRes.overview);
+      setTgConfigured(ovRes.telegram_configured);
+      setLastUpdated(new Date().toLocaleTimeString());
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        router.push("/login");
+      }
+    }
+  }
 
   async function loadAll() {
     try {
@@ -44,6 +60,7 @@ export default function AdminMonitoringPage() {
       setOverview(ovRes.overview);
       setTgConfigured(ovRes.telegram_configured);
       setRules(rulesRes.rules);
+      setLastUpdated(new Date().toLocaleTimeString());
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
         router.push("/login");
@@ -55,7 +72,7 @@ export default function AdminMonitoringPage() {
 
   useEffect(() => {
     loadAll();
-    const id = setInterval(loadAll, 10000);
+    const id = setInterval(refreshOverview, 3000);
     return () => clearInterval(id);
   }, []);
 
@@ -112,6 +129,10 @@ export default function AdminMonitoringPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-1 font-mono text-[11px] text-healthy">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-healthy" />
+            LIVE (3s){lastUpdated ? ` · ${lastUpdated}` : ""}
+          </span>
           {overview?.grafana_url && (
             <a
               href={overview.grafana_url}

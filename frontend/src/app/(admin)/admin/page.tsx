@@ -60,8 +60,29 @@ export default function AdminDashboardPage() {
   const [tgConfigured, setTgConfigured] = useState(false);
   const [services, setServices] = useState<ServiceSummary[]>([]);
   const [logs, setLogs] = useState<AuditSummary[]>([]);
+  const [lastUpdated, setLastUpdated] = useState<string>("");
+
+  async function refreshDashboard() {
+    try {
+      const [monRes, svcRes, audRes] = await Promise.all([
+        apiFetch<{ overview: OverviewMetrics; telegram_configured: boolean }>(
+          "/api/v1/admin/monitoring/overview"
+        ),
+        apiFetch<{ services: ServiceSummary[] }>("/api/v1/admin/services"),
+        apiFetch<{ logs: AuditSummary[] }>("/api/v1/admin/audit?limit=5"),
+      ]);
+      setOverview(monRes.overview);
+      setTgConfigured(monRes.telegram_configured);
+      setServices(svcRes.services);
+      setLogs(audRes.logs);
+      setLastUpdated(new Date().toLocaleTimeString());
+    } catch {
+      // Keep last known metrics on transient poll error.
+    }
+  }
 
   useEffect(() => {
+    let timer: ReturnType<typeof setInterval> | undefined;
     apiFetch<{ user: AuthUser }>("/api/v1/auth/me")
       .then((res) => {
         if (res.user.role !== "admin" || !res.user.totp_enabled) {
@@ -69,23 +90,13 @@ export default function AdminDashboardPage() {
           return;
         }
         setUser(res.user);
-        return Promise.all([
-          apiFetch<{ overview: OverviewMetrics; telegram_configured: boolean }>(
-            "/api/v1/admin/monitoring/overview"
-          ),
-          apiFetch<{ services: ServiceSummary[] }>("/api/v1/admin/services"),
-          apiFetch<{ logs: AuditSummary[] }>("/api/v1/admin/audit?limit=5"),
-        ]);
-      })
-      .then((results) => {
-        if (!results) return;
-        const [monRes, svcRes, audRes] = results;
-        setOverview(monRes.overview);
-        setTgConfigured(monRes.telegram_configured);
-        setServices(svcRes.services);
-        setLogs(audRes.logs);
+        refreshDashboard();
+        timer = setInterval(refreshDashboard, 3000);
       })
       .catch(() => router.push("/login"));
+    return () => {
+      if (timer) clearInterval(timer);
+    };
   }, [router]);
 
   async function handleLogout() {
@@ -141,10 +152,15 @@ export default function AdminDashboardPage() {
               {user ? `Signed in as ${user.email} (2FA Verified)` : "Verifying admin session..."}
             </p>
           </div>
-          <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 font-mono text-xs text-healthy">
-            <span className="h-2 w-2 rounded-full bg-healthy" />
-            {tgConfigured ? "Telegram Bot Active" : "Core v1.0 Live"}
-          </span>
+          <div className="flex items-center gap-2.5">
+            {lastUpdated && (
+              <span className="font-mono text-[11px] text-muted">Updated {lastUpdated}</span>
+            )}
+            <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 font-mono text-xs text-healthy">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-healthy" />
+              {tgConfigured ? "LIVE · Telegram Active" : "LIVE (3s)"}
+            </span>
+          </div>
         </header>
 
         <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
