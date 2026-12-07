@@ -1,10 +1,18 @@
 # Personal Tech Hub
 
-پلتفرم یکپارچه شخصی برای معرفی حرفه‌ای (Portfolio)، میزبانی و مدیریت پروژه‌ها (Project Hub)، سرویس مدیریت فایل (Personal File Server)، مرکز مانیتورینگ (Monitoring Center) و پنل مدیریت دسترسی منعطف (Admin Panel).
+A modular, self-hosted personal digital ecosystem designed to go beyond a traditional portfolio—combining professional presentation with centralized project hosting, file management, infrastructure observability, and granular access control.
 
-## مستندات پروژه
+## Core Modules
 
-تمامی مراحل طراحی و توسعه محصول به‌صورت مرحله‌به‌مرحله در پوشه `docs` مستندسازی می‌شود:
+- **Portfolio** — Professional profile, resume, technical skills, education, work experience, achievements, and selected works.
+- **Project Hub** — Centralized showcase and hosted access for LLM & Agentic AI applications, freelance systems, research/experimental builds, and utility services.
+- **Personal File Server** — Web-accessible file storage and sharing with categorization and granular folder/file permissions.
+- **Monitoring Center** — Real-time observability for server resources (CPU, RAM, disk, network), running services, request metrics, latency, and error tracking.
+- **Admin Panel** — Centralized control plane for managing projects, users, content, services, and per-project access policies (public, authenticated, invited, or private).
 
-- [مستندات روند توسعه محصول](./docs/README.md)
-- [فاز ۱: چشم‌انداز و تعریف محصول](./docs/01-product-vision.md)
+## Documentation
+
+Product development lifecycle documentation is maintained in the `docs/` directory (in Persian):
+
+- [Product Development Lifecycle Index](./docs/README.md)
+- [Phase 1: Product Vision](./docs/01-product-vision.md)
