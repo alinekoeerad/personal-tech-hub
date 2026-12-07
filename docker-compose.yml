@@ -195,7 +195,7 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=pth-edge-net"
-      - "traefik.http.routers.backend.rule=Host(`api.localhost`)"
+      - "traefik.http.routers.backend.rule=Host(`api.localhost`) || (Host(`hub.localhost`) && PathPrefix(`/api`))"
       - "traefik.http.routers.backend.entrypoints=web"
       - "traefik.http.routers.backend.middlewares=security-headers@file"
       - "traefik.http.services.backend.loadbalancer.server.port=8080"
@@ -210,7 +210,7 @@ services:
     container_name: pth-frontend
     restart: unless-stopped
     environment:
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://api.localhost}
+      NEXT_PUBLIC_API_URL: ""
     depends_on:
       - backend
     labels:
