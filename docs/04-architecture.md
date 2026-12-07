@@ -1,7 +1,7 @@
 # فاز ۴: معماری سیستم و انتخاب تکنولوژی (System Architecture & Tech Stack) — Personal Tech Hub
 
 - **مرحله:** فاز ۴ (معماری سیستم، مدل داده و استک تکنولوژی)
-- **وضعیت:** نهایی‌شده (v1.2)
+- **وضعیت:** نهایی‌شده (v1.3)
 - **تاریخ:** 2026-12-07
 
 ---
@@ -14,7 +14,7 @@
 | **Frontend** | **Next.js (App Router) + TypeScript + Tailwind CSS + shadcn/ui** | یکپارچگی کامل برای Admin Panel، File Server UI و داشبورد Monitoring؛ و بهترین گزینه از نظر SEO و SSR برای Portfolio انگلیسی (`v3.0`) |
 | **Database** | **PostgreSQL 16** | پایداری و یکپارچگی رابطه‌ای برای کاربران، ACLهای دانه‌ای فایل و سرویس، Recruiter Pass و Audit Logs |
 | **Cache & Quotas** | **Redis 7** | مدیریت نشست‌ها، Rate Limiting سریع، شمارشگر سهمیه Token/Request برای AI و جلوگیری از تکرار هشدارها |
-| **Object Storage** | **MinIO (S3-Compatible)** | ذخیره‌سازی استاندارد و Hybrid-ready؛ دانلود/آپلود مستقیم با Presigned URL بدون اشغال RAM سرور |
+| **Object Storage** | **Silo (`pgsty/silo` — MinIO Fork, S3-Compatible)** | ذخیره‌سازی استاندارد و Hybrid-ready؛ فورک متن‌باز و فعال MinIO با دانلود/آپلود مستقیم Presigned URL بدون اشغال RAM سرور |
 | **API Gateway / Proxy** | **Traefik v3** | کشف خودکار کانتینرها، پشتیبانی بومی از `ForwardAuth` برای SSO، کارکرد ساده روی `*.localhost` و صدور خودکار SSL (Let's Encrypt) روی دامنه |
 | **Shared Observability** | **Prometheus + cAdvisor + Node Exporter + Grafana** | پایش ۲۴/۷ سرور و کانتینرها + زیرساخت مشترک متریک و داشبورد برای Micro-Appهای آینده (از جمله ایجنت تست بار LLM) |
 | **Docker Control Proxy** | **Tecnativa Docker Socket Proxy** | جلوگیری از دسترسی مستقیم Backend به `docker.sock` و محدودسازی عملیات به دستورات مجاز (Status، Start/Stop/Restart، Logs، Pull/Redeploy) |
@@ -325,3 +325,12 @@ erDiagram
 - **Prometheus و Grafana در لایه Shared Observability هسته** قرار می‌گیرند تا هم پایش ۲۴/۷ سرور را انجام دهند و هم بدون تکرار سرویس و مصرف رم اضافی، خروجی تست‌های `k6` را نمایش دهند.
 - **k6** به‌صورت دیمون دائمی در هسته نصب نمی‌شود، بلکه در داخل **Micro-App ایجنت تست بار** (به‌صورت On-Demand هنگام اجرای تست) و همچنین در **CI/CD** استفاده می‌شود.
 - برای امنیت VPS، اجرای `k6` از داخل ایجنت پشت **Access Policy (فقط ادمین یا کاربران مجاز)**، سقف هم‌زمانی (Concurrency Cap) و **Target URL Whitelisting** قرار می‌گیرد تا از سوءاستفاده برای حمله به سایت‌های دیگر جلوگیری شود.
+
+---
+
+## ۷. ثبت تصمیمات معماری (Architecture Decision Records)
+
+### `ADR-001`: جایگزینی ایمیج رسمی MinIO با `pgsty/silo`
+- **زمینه (Context):** شرکت MinIO نسخه متن‌باز خود را آرشیو کرد و ایمیج‌های رسمی آن از Docker Hub (`minio/minio`) حذف و در Quay.io (`401 Unauthorized`) محدود شدند.
+- **تصمیم (Decision):** استفاده از ایمیج `pgsty/silo:latest` به‌عنوان فورک متن‌باز، فعال و **Drop-in Replacement** کامل MinIO (سازگاری ۱۰۰٪ با API استاندارد S3، متغیرهای `MINIO_*`، کنسول وب و متریک‌های Prometheus).
+- **پیامد (Consequences):** از آنجا که بکند Go صرفاً از طریق پروتکل استاندارد S3 به لایه ذخیره‌سازی متصل می‌شود، هیچ وابستگی به فروشنده (Vendor Lock-in) ایجاد نمی‌شود و مهاجرت آتی به **RustFS**، **AWS S3**، **Cloudflare R2** یا **Arvan Object Storage** بدون تغییر کد و صرفاً با تغییر تنظیمات `.env` ممکن است.
