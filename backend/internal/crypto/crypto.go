@@ -93,6 +93,24 @@ func EncryptAESGCM(plaintext, passphrase string) (string, error) {
 	return base64.RawStdEncoding.EncodeToString(ciphertext), nil
 }
 
+// EncryptBytesAESGCM encrypts raw binary data (such as gzipped backups) using AES-256-GCM.
+func EncryptBytesAESGCM(data []byte, passphrase string) ([]byte, error) {
+	key := sha256.Sum256([]byte(passphrase))
+	block, err := aes.NewCipher(key[:])
+	if err != nil {
+		return nil, fmt.Errorf("new cipher: %w", err)
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, fmt.Errorf("new gcm: %w", err)
+	}
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
+		return nil, fmt.Errorf("generate nonce: %w", err)
+	}
+	return gcm.Seal(nonce, nonce, data, nil), nil
+}
+
 // DecryptAESGCM decrypts a base64-encoded AES-256-GCM ciphertext.
 func DecryptAESGCM(encodedCiphertext, passphrase string) (string, error) {
 	data, err := base64.RawStdEncoding.DecodeString(encodedCiphertext)

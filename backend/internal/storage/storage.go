@@ -36,6 +36,22 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Client, 
 	return c, nil
 }
 
+// NewOffsite initializes an external S3-compatible client (e.g., Cloudflare R2 or Backblaze B2) without creating buckets.
+func NewOffsite(endpoint, accessKey, secretKey, bucket, region string, useSSL bool) (*Client, error) {
+	if endpoint == "" || bucket == "" || accessKey == "" || secretKey == "" {
+		return nil, fmt.Errorf("off-site S3 endpoint, bucket, access key, and secret key are required")
+	}
+	s3Client, err := minio.New(endpoint, &minio.Options{
+		Creds:  credentials.NewStaticV4(accessKey, secretKey, ""),
+		Secure: useSSL,
+		Region: region,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("create off-site s3 client: %w", err)
+	}
+	return &Client{s3: s3Client, bucket: bucket}, nil
+}
+
 func (c *Client) ensureBucket(ctx context.Context, logger *slog.Logger) error {
 	var lastErr error
 	for attempt := 1; attempt <= 15; attempt++ {

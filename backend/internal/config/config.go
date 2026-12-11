@@ -11,7 +11,10 @@ type Config struct {
 	AppEnv               string
 	CORSAllowedOrigin    string
 	DatabaseURL          string
+	RedisAddr            string
+	RedisPassword        string
 	SecretsEncryptionKey string
+	InternalSharedSecret string
 	SessionTTLHours      int
 	InitialAdminEmail    string
 	InitialAdminPassword string
@@ -25,6 +28,15 @@ type Config struct {
 	GrafanaPublicURL     string
 	TelegramBotToken     string
 	TelegramAdminChatID  string
+
+	OffsiteBackupEnabled   bool
+	OffsiteBackupEndpoint  string
+	OffsiteBackupBucket    string
+	OffsiteBackupAccessKey string
+	OffsiteBackupSecretKey string
+	OffsiteBackupRegion    string
+	OffsiteBackupUseSSL    bool
+	OffsiteBackupPrefix    string
 }
 
 // Load reads configuration from environment variables with safe local defaults.
@@ -39,7 +51,10 @@ func Load() Config {
 		AppEnv:               getEnv("APP_ENV", "local"),
 		CORSAllowedOrigin:    getEnv("CORS_ALLOWED_ORIGIN", "http://hub.localhost"),
 		DatabaseURL:          getEnv("DATABASE_URL", "postgres://pth_user:change_me_postgres_password@postgres:5432/personal_tech_hub?sslmode=disable"),
+		RedisAddr:            getEnv("REDIS_ADDR", "redis:6379"),
+		RedisPassword:        getEnv("REDIS_PASSWORD", ""),
 		SecretsEncryptionKey: getEnv("SECRETS_ENCRYPTION_KEY", "change_me_32_byte_base64_encryption_key"),
+		InternalSharedSecret: getEnv("INTERNAL_SHARED_SECRET", "change_me_internal_shared_secret"),
 		SessionTTLHours:      ttlHours,
 		InitialAdminEmail:    getEnv("INITIAL_ADMIN_EMAIL", "admin@localhost"),
 		InitialAdminPassword: getEnv("INITIAL_ADMIN_PASSWORD", "Admin1234!ChangeMe"),
@@ -53,6 +68,15 @@ func Load() Config {
 		GrafanaPublicURL:     getEnv("GRAFANA_PUBLIC_URL", "http://grafana.localhost"),
 		TelegramBotToken:     getEnv("TELEGRAM_BOT_TOKEN", ""),
 		TelegramAdminChatID:  getEnv("TELEGRAM_ADMIN_CHAT_ID", ""),
+
+		OffsiteBackupEnabled:   getEnv("OFFSITE_BACKUP_ENABLED", "false") == "true",
+		OffsiteBackupEndpoint:  getEnv("OFFSITE_BACKUP_ENDPOINT", ""),
+		OffsiteBackupBucket:    getEnv("OFFSITE_BACKUP_BUCKET", ""),
+		OffsiteBackupAccessKey: getEnv("OFFSITE_BACKUP_ACCESS_KEY", ""),
+		OffsiteBackupSecretKey: getEnv("OFFSITE_BACKUP_SECRET_KEY", ""),
+		OffsiteBackupRegion:    getEnv("OFFSITE_BACKUP_REGION", "auto"),
+		OffsiteBackupUseSSL:    getEnv("OFFSITE_BACKUP_USE_SSL", "true") != "false",
+		OffsiteBackupPrefix:    getEnv("OFFSITE_BACKUP_PREFIX", "pth-backups"),
 	}
 }
 

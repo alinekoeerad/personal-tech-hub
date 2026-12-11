@@ -1,0 +1,3 @@
+ALTER TABLE backup_runs
+    ADD COLUMN IF NOT EXISTS offsite_status TEXT NOT NULL DEFAULT 'disabled',
+    ADD COLUMN IF NOT EXISTS offsite_error TEXT NOT NULL DEFAULT '';

@@ -1,6 +1,8 @@
 package hub
 
 import (
+	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -16,20 +18,37 @@ import (
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/crypto"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/dockerops"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/httpx"
+	"github.com/alinekoeerad/personal-tech-hub/backend/internal/quota"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/recruiter"
 )
 
 // Handler serves Traefik ForwardAuth, Hosted Apps Hub, AI Quotas, and Admin Level 3 Secrets/Redeploy.
 type Handler struct {
-	pool   *pgxpool.Pool
-	docker *dockerops.Client
-	cfg    config.Config
-	logger *slog.Logger
+	pool            *pgxpool.Pool
+	docker          *dockerops.Client
+	cfg             config.Config
+	logger          *slog.Logger
+	tokenStore      quota.TokenStore
+	rpm             *quota.RPMTracker
+	onQuotaExhaust  func(ctx context.Context, serviceID, userID string, totalTokens, limit int64)
 }
 
 // NewHandler constructs a hub Handler.
 func NewHandler(pool *pgxpool.Pool, docker *dockerops.Client, cfg config.Config, logger *slog.Logger) *Handler {
-	return &Handler{pool: pool, docker: docker, cfg: cfg, logger: logger}
+	var store quota.TokenStore
+	if cfg.RedisAddr != "" {
+		store = quota.NewRedisStore(cfg.RedisAddr, cfg.RedisPassword)
+	} else {
+		store = quota.NewMemoryStore()
+	}
+	return &Handler{
+		pool:       pool,
+		docker:     docker,
+		cfg:        cfg,
+		logger:     logger,
+		tokenStore: store,
+		rpm:        quota.NewRPMTracker(),
+	}
 }
 
 // HandleForwardAuth implements Traefik ForwardAuth (/internal/auth/verify) enforcing ACL, Maintenance Mode, and AI Quotas.
@@ -95,6 +114,7 @@ func (h *Handler) HandleForwardAuth(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("X-Auth-User", subjectKey)
 	w.Header().Set("X-Auth-Role", actorRole)
+	w.Header().Set("X-Service-Id", serviceID)
 	w.Header().Set("X-Quota-Remaining", remaining)
 	w.WriteHeader(http.StatusOK)
 }
@@ -141,14 +161,31 @@ func (h *Handler) resolveAccess(r *http.Request, serviceID, accessMode string) (
 }
 
 func (h *Handler) checkAndIncrementQuota(r *http.Request, serviceID, role, subjectKey string) (int, bool) {
-	var dailyLimit int
+	var rpmLimit, dailyLimit, dailyTokenLimit int
 	err := h.pool.QueryRow(r.Context(), `
-		SELECT daily_request_limit FROM ai_quotas
+		SELECT rpm_limit, daily_request_limit, daily_token_limit FROM ai_quotas
 		WHERE service_id = $1 AND subject_type = $2
 		LIMIT 1
-	`, serviceID, role).Scan(&dailyLimit)
-	if err != nil || dailyLimit <= 0 {
+	`, serviceID, role).Scan(&rpmLimit, &dailyLimit, &dailyTokenLimit)
+	if err != nil {
 		return -1, true // No quota configured for this service/role.
+	}
+
+	if h.rpm != nil && rpmLimit > 0 {
+		if !h.rpm.Allow(serviceID+":"+subjectKey, rpmLimit) {
+			return 0, false
+		}
+	}
+
+	if dailyTokenLimit > 0 && h.tokenStore != nil {
+		key := quota.DailyTokenKey(time.Now().UTC(), serviceID, subjectKey)
+		if usedTokens, err := h.tokenStore.GetDailyTokens(r.Context(), key); err == nil && usedTokens >= int64(dailyTokenLimit) {
+			return 0, false
+		}
+	}
+
+	if dailyLimit <= 0 {
+		return -1, true
 	}
 
 	var count int
@@ -446,4 +483,101 @@ func (h *Handler) HandleRedeploy(w http.ResponseWriter, r *http.Request) {
 	})
 
 	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "redeployed", "image": imageRef})
+}
+
+type quotaReportRequest struct {
+	UserID           string `json:"user_id"`
+	ServiceID        string `json:"service_id"`
+	PromptTokens     int64  `json:"prompt_tokens"`
+	CompletionTokens int64  `json:"completion_tokens"`
+}
+
+// HandleReportQuota handles POST /internal/quota/report from Hosted Micro-Apps on internal-net/apps-net.
+func (h *Handler) HandleReportQuota(w http.ResponseWriter, r *http.Request) {
+	secret := r.Header.Get("X-Internal-Secret")
+	if h.cfg.InternalSharedSecret == "" ||
+		subtle.ConstantTimeCompare([]byte(secret), []byte(h.cfg.InternalSharedSecret)) != 1 {
+		httpx.WriteError(w, http.StatusUnauthorized, "invalid internal secret")
+		return
+	}
+
+	var req quotaReportRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	req.UserID = strings.TrimSpace(req.UserID)
+	req.ServiceID = strings.TrimSpace(req.ServiceID)
+	if req.UserID == "" || req.ServiceID == "" {
+		httpx.WriteError(w, http.StatusBadRequest, "user_id and service_id are required")
+		return
+	}
+	if req.PromptTokens < 0 || req.CompletionTokens < 0 {
+		httpx.WriteError(w, http.StatusBadRequest, "token counts must be non-negative")
+		return
+	}
+
+	delta := req.PromptTokens + req.CompletionTokens
+	now := time.Now().UTC()
+	key := quota.DailyTokenKey(now, req.ServiceID, req.UserID)
+	ttl := quota.SecondsUntilMidnightUTC(now)
+
+	var totalTokens int64
+	if h.tokenStore != nil {
+		var err error
+		totalTokens, err = h.tokenStore.IncrDailyTokens(r.Context(), key, delta, ttl)
+		if err != nil {
+			httpx.WriteError(w, http.StatusServiceUnavailable, "failed to record token usage")
+			return
+		}
+	}
+
+	var tokenLimit int64
+	if h.pool != nil {
+		_, _ = h.pool.Exec(r.Context(), `
+			INSERT INTO ai_usage_daily (service_id, subject_key, usage_date, request_count, tokens_used)
+			VALUES ($1, $2, CURRENT_DATE, 0, $3)
+			ON CONFLICT (service_id, subject_key, usage_date)
+			DO UPDATE SET tokens_used = ai_usage_daily.tokens_used + EXCLUDED.tokens_used
+		`, req.ServiceID, req.UserID, delta)
+
+		subjectType := "user"
+		if strings.HasPrefix(req.UserID, "recruiter:") {
+			subjectType = "recruiter"
+		}
+		_ = h.pool.QueryRow(r.Context(), `
+			SELECT daily_token_limit FROM ai_quotas
+			WHERE service_id = $1 AND subject_type = $2
+			LIMIT 1
+		`, req.ServiceID, subjectType).Scan(&tokenLimit)
+	}
+
+	exhausted := tokenLimit > 0 && totalTokens >= tokenLimit
+	if exhausted {
+		if h.onQuotaExhaust != nil {
+			h.onQuotaExhaust(r.Context(), req.ServiceID, req.UserID, totalTokens, tokenLimit)
+		}
+		if h.pool != nil {
+			audit.Record(r.Context(), h.pool, h.logger, audit.Entry{
+				ActorType:  "system",
+				Action:     "QUOTA_EXHAUSTED",
+				TargetType: "service",
+				TargetID:   req.ServiceID,
+				IPAddress:  httpx.ClientIP(r),
+				Metadata: map[string]any{
+					"user_id":      req.UserID,
+					"tokens_used":  totalTokens,
+					"token_limit":  tokenLimit,
+					"last_delta":   delta,
+				},
+			})
+		}
+	}
+
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"status":             "recorded",
+		"total_tokens_today": totalTokens,
+		"token_limit":        tokenLimit,
+		"exhausted":          exhausted,
+	})
 }

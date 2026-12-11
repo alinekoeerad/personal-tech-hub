@@ -155,6 +155,7 @@ func (s *Server) registerRoutes() {
 
 	hubHandler := hub.NewHandler(s.pool, s.docker, s.cfg, s.logger)
 	s.mux.HandleFunc("GET /internal/auth/verify", hubHandler.HandleForwardAuth)
+	s.mux.HandleFunc("POST /internal/quota/report", hubHandler.HandleReportQuota)
 	s.mux.HandleFunc("GET /api/v1/hub/verify", hubHandler.HandleForwardAuth)
 	s.mux.HandleFunc("GET /api/v1/hub/apps", hubHandler.HandlePortalApps)
 	s.mux.HandleFunc("GET /api/v1/admin/services/{id}/secrets", authHandler.RequireAdmin(hubHandler.HandleListSecrets))

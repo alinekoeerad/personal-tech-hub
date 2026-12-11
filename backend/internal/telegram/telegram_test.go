@@ -1,11 +1,35 @@
 package telegram
 
 import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
+	"github.com/alinekoeerad/personal-tech-hub/backend/internal/config"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/monitoring"
 )
+
+type memStatusStore struct {
+	mu    sync.Mutex
+	msgID int64
+}
+
+func (m *memStatusStore) GetStatusMessageID(_ context.Context) int64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.msgID
+}
+
+func (m *memStatusStore) SaveStatusMessageID(_ context.Context, messageID int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.msgID = messageID
+	return nil
+}
 
 func TestFormatHealthReport(t *testing.T) {
 	snap := monitoring.Snapshot{
@@ -23,7 +47,7 @@ func TestFormatHealthReport(t *testing.T) {
 	msg := FormatHealthReport(snap)
 	for _, want := range []string{
 		"🟢",
-		"Personal Tech Hub — Health Report",
+		"Personal Tech Hub — Live Status",
 		"18.5%",
 		"42.0%",
 		"31.2%",
@@ -37,9 +61,110 @@ func TestFormatHealthReport(t *testing.T) {
 	}
 
 	alert := FormatAlert("cpu", 92.4, 85.0)
-	for _, want := range []string{"🚨", "CPU", "92.4%", "85.0%"} {
+	for _, want := range []string{"🚨", "CPU", "92.4", "85.0"} {
 		if !strings.Contains(alert, want) {
 			t.Fatalf("expected %q in alert, got:\n%s", want, alert)
+		}
+	}
+}
+
+func TestUpsertLiveStatusMessage_SendPinThenEditAndRecover(t *testing.T) {
+	var mu sync.Mutex
+	var calls []string
+	var nextID int64 = 100
+	editNotFound := false
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+
+		parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")
+		method := parts[len(parts)-1]
+		calls = append(calls, method)
+
+		w.Header().Set("Content-Type", "application/json")
+		switch method {
+		case "sendMessage":
+			nextID++
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"ok":     true,
+				"result": map[string]any{"message_id": nextID},
+			})
+		case "editMessageText":
+			if editNotFound {
+				w.WriteHeader(http.StatusBadRequest)
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"ok":          false,
+					"description": "Bad Request: message to edit not found",
+				})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"ok":     true,
+				"result": map[string]any{"message_id": nextID},
+			})
+		case "pinChatMessage":
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": true})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	store := &memStatusStore{}
+	bot := NewBot(nil, nil, config.Config{
+		TelegramBotToken:    "test-token",
+		TelegramAdminChatID: "12345",
+	}, nil)
+	bot.apiBaseURL = srv.URL
+	bot.statusStore = store
+
+	snap := monitoring.Snapshot{
+		CPUPercent:        12.0,
+		RAMPercent:        35.0,
+		RAMUsedGB:         2.8,
+		RAMTotalGB:        8.0,
+		DiskPercent:       20.0,
+		UptimeHours:       5.0,
+		RunningContainers: 11,
+		TotalContainers:   11,
+		CollectedAt:       "2026-12-11T08:00:00Z",
+	}
+
+	// 1st update: should sendMessage, pinChatMessage, and store message_id = 101.
+	if err := bot.UpsertLiveStatusMessage(context.Background(), snap); err != nil {
+		t.Fatalf("first upsert failed: %v", err)
+	}
+	if store.GetStatusMessageID(context.Background()) != 101 {
+		t.Fatalf("expected stored message_id 101, got %d", store.GetStatusMessageID(context.Background()))
+	}
+
+	// 2nd update: should editMessageText in place without sending a new message.
+	snap.CPUPercent = 22.5
+	if err := bot.UpsertLiveStatusMessage(context.Background(), snap); err != nil {
+		t.Fatalf("second upsert failed: %v", err)
+	}
+
+	// 3rd update with deleted message: edit returns 400 not found -> auto-recovers with sendMessage + pinChatMessage.
+	mu.Lock()
+	editNotFound = true
+	mu.Unlock()
+	if err := bot.UpsertLiveStatusMessage(context.Background(), snap); err != nil {
+		t.Fatalf("recovery upsert failed: %v", err)
+	}
+	if store.GetStatusMessageID(context.Background()) != 102 {
+		t.Fatalf("expected recovered message_id 102, got %d", store.GetStatusMessageID(context.Background()))
+	}
+
+	wantOrder := []string{"sendMessage", "pinChatMessage", "editMessageText", "editMessageText", "sendMessage", "pinChatMessage"}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(calls) != len(wantOrder) {
+		t.Fatalf("expected calls %v, got %v", wantOrder, calls)
+	}
+	for i := range wantOrder {
+		if calls[i] != wantOrder[i] {
+			t.Fatalf("call %d: expected %s, got %s (all: %v)", i, wantOrder[i], calls[i], calls)
 		}
 	}
 }

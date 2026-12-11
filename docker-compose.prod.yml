@@ -1,5 +1,27 @@
+# ==============================================================================
+# Personal Tech Hub — Production Override (8 GB RAM VPS Memory Budget)
+# ==============================================================================
+# Core Platform Limits (~4.9 GB total hard cap):
+#   - postgres:            1536m  (protected DB; never starved by telemetry/apps)
+#   - backend (go-core):    512m  (Go Core API + ForwardAuth + Telegram/Backup)
+#   - minio (silo s3):     1024m  (S3-compatible object storage)
+#   - prometheus:           768m  (TSDB + 30d retention)
+#   - frontend (nextjs):    512m  (Next.js standalone SSR)
+#   - grafana:              384m  (Visualization)
+#   - redis:                256m  (Session / Token Quota store)
+#   - cadvisor:             192m  (Container metrics)
+#   - traefik:              192m  (Reverse proxy + ACME TLS)
+#   - node-exporter:         64m  (Host metrics)
+#   - docker-socket-proxy:   64m  (Restricted Docker API)
+# Remaining ~3.1 GB on 8 GB VPS:
+#   - ~1.7 GB reserved for Hosted Micro-Apps on apps-net (set mem_limit per app)
+#   - ~1.4 GB reserved for Linux kernel, OS services, and filesystem page cache
+# ==============================================================================
+
 services:
   traefik:
+    mem_limit: 192m
+    memswap_limit: 192m
     command:
       - "--api.dashboard=false"
       - "--api.insecure=false"
@@ -18,15 +40,52 @@ services:
       - "80:80"
       - "443:443"
 
-  frontend:
-    environment:
-      NEXT_PUBLIC_API_URL: ""
+  postgres:
+    mem_limit: 1536m
+    memswap_limit: 1536m
+
+  redis:
+    mem_limit: 256m
+    memswap_limit: 256m
+
+  minio:
+    mem_limit: 1024m
+    memswap_limit: 1024m
     labels:
-      - "traefik.http.routers.frontend.rule=Host(`${DOMAIN}`)"
-      - "traefik.http.routers.frontend.entrypoints=websecure"
-      - "traefik.http.routers.frontend.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.minio.rule=Host(`s3.${DOMAIN}`)"
+      - "traefik.http.routers.minio.entrypoints=websecure"
+      - "traefik.http.routers.minio.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.minio-console.rule=Host(`s3-console.${DOMAIN}`)"
+      - "traefik.http.routers.minio-console.entrypoints=websecure"
+      - "traefik.http.routers.minio-console.tls.certresolver=letsencrypt"
+
+  docker-socket-proxy:
+    mem_limit: 64m
+    memswap_limit: 64m
+
+  prometheus:
+    mem_limit: 768m
+    memswap_limit: 768m
+
+  node-exporter:
+    mem_limit: 64m
+    memswap_limit: 64m
+
+  cadvisor:
+    mem_limit: 192m
+    memswap_limit: 192m
+
+  grafana:
+    mem_limit: 384m
+    memswap_limit: 384m
+    labels:
+      - "traefik.http.routers.grafana.rule=Host(`grafana.${DOMAIN}`)"
+      - "traefik.http.routers.grafana.entrypoints=websecure"
+      - "traefik.http.routers.grafana.tls.certresolver=letsencrypt"
 
   backend:
+    mem_limit: 512m
+    memswap_limit: 512m
     environment:
       APP_ENV: production
       CORS_ALLOWED_ORIGIN: https://${DOMAIN}
@@ -36,17 +95,12 @@ services:
       - "traefik.http.routers.backend.entrypoints=websecure"
       - "traefik.http.routers.backend.tls.certresolver=letsencrypt"
 
-  minio:
+  frontend:
+    mem_limit: 512m
+    memswap_limit: 512m
+    environment:
+      NEXT_PUBLIC_API_URL: ""
     labels:
-      - "traefik.http.routers.minio.rule=Host(`s3.${DOMAIN}`)"
-      - "traefik.http.routers.minio.entrypoints=websecure"
-      - "traefik.http.routers.minio.tls.certresolver=letsencrypt"
-      - "traefik.http.routers.minio-console.rule=Host(`s3-console.${DOMAIN}`)"
-      - "traefik.http.routers.minio-console.entrypoints=websecure"
-      - "traefik.http.routers.minio-console.tls.certresolver=letsencrypt"
-
-  grafana:
-    labels:
-      - "traefik.http.routers.grafana.rule=Host(`grafana.${DOMAIN}`)"
-      - "traefik.http.routers.grafana.entrypoints=websecure"
-      - "traefik.http.routers.grafana.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.frontend.rule=Host(`${DOMAIN}`)"
+      - "traefik.http.routers.frontend.entrypoints=websecure"
+      - "traefik.http.routers.frontend.tls.certresolver=letsencrypt"

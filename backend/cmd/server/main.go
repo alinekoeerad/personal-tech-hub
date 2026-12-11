@@ -54,7 +54,7 @@ func main() {
 	dockerClient := dockerops.New(cfg.DockerProxyURL)
 	monSvc := monitoring.NewService(pool, dockerClient, cfg, logger)
 	tgBot := telegram.NewBot(pool, monSvc, cfg, logger)
-	backupSvc := backup.NewService(pool, storageClient, logger)
+	backupSvc := backup.NewService(pool, storageClient, cfg, tgBot.SendCriticalAlert, logger)
 
 	go tgBot.StartScheduler(ctx)
 	go audit.StartRetentionWorker(ctx, pool, logger)
