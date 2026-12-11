@@ -95,7 +95,7 @@ export default function AdminDashboardPage() {
       </div>
 
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="glass-card rounded-2xl p-5">
+        <div className="admin-card rounded-2xl p-5">
           <div className="flex items-center justify-between text-xs text-muted">
             <span>CPU Usage</span>
             <Cpu className="h-4 w-4 text-accent" />
@@ -109,7 +109,7 @@ export default function AdminDashboardPage() {
           <p className="mt-2 text-[11px] text-muted">Prometheus Node Exporter</p>
         </div>
 
-        <div className="glass-card rounded-2xl p-5">
+        <div className="admin-card rounded-2xl p-5">
           <div className="flex items-center justify-between text-xs text-muted">
             <span>Memory</span>
             <MemoryStick className="h-4 w-4 text-accent" />
@@ -125,7 +125,7 @@ export default function AdminDashboardPage() {
           </p>
         </div>
 
-        <div className="glass-card rounded-2xl p-5">
+        <div className="admin-card rounded-2xl p-5">
           <div className="flex items-center justify-between text-xs text-muted">
             <span>Disk Usage</span>
             <HardDrive className="h-4 w-4 text-accent" />
@@ -139,7 +139,7 @@ export default function AdminDashboardPage() {
           <p className="mt-2 text-[11px] text-muted">Root Filesystem</p>
         </div>
 
-        <div className="glass-card flex flex-col justify-between rounded-2xl p-5">
+        <div className="admin-card flex flex-col justify-between rounded-2xl p-5">
           <div className="flex items-center justify-between text-xs text-muted">
             <span>Containers</span>
             <Server className="h-4 w-4 text-accent" />
@@ -165,7 +165,7 @@ export default function AdminDashboardPage() {
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className="glass-card rounded-2xl p-5">
+        <section className="admin-card rounded-2xl p-5">
           <div className="mb-4 flex items-center justify-between">
             <h3 className="text-sm font-semibold text-primary">Registered Services</h3>
             <Link
@@ -184,7 +184,7 @@ export default function AdminDashboardPage() {
                 <Link
                   key={s.id}
                   href={`/admin/services/${s.id}`}
-                  className="flex items-center justify-between rounded-xl border border-white/[0.06] bg-canvas/60 px-4 py-2.5 text-xs transition hover:border-white/15 hover:bg-elevated/60"
+                  className="flex items-center justify-between rounded-xl border border-border bg-canvas px-4 py-2.5 text-xs transition hover:bg-elevated"
                 >
                   <span className="font-medium text-primary">{s.name}</span>
                   <StatusPill
@@ -197,7 +197,7 @@ export default function AdminDashboardPage() {
           )}
         </section>
 
-        <section className="glass-card rounded-2xl p-5">
+        <section className="admin-card rounded-2xl p-5">
           <div className="mb-4 flex items-center justify-between">
             <h3 className="text-sm font-semibold text-primary">Recent Audit Activity</h3>
             <Link
@@ -215,7 +215,7 @@ export default function AdminDashboardPage() {
               {logs.map((l) => (
                 <div
                   key={l.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-canvas/60 px-4 py-2.5 text-xs"
+                  className="flex items-center justify-between gap-3 rounded-xl border border-border bg-canvas px-4 py-2.5 text-xs"
                 >
                   <div className="min-w-0 truncate">
                     <span className="rounded border border-white/10 bg-surface px-1.5 py-0.5 font-mono text-[10px] text-info">

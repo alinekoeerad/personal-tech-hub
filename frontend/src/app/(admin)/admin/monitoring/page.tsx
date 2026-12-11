@@ -195,7 +195,7 @@ export default function AdminMonitoringPage() {
       </div>
 
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="glass-card rounded-2xl p-5">
+        <div className="admin-card rounded-2xl p-5">
           <p className="text-xs text-muted">CPU Usage</p>
           <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-primary">
             {overview ? `${overview.cpu_percent}%` : "--%"}
@@ -205,7 +205,7 @@ export default function AdminMonitoringPage() {
           </div>
         </div>
 
-        <div className="glass-card rounded-2xl p-5">
+        <div className="admin-card rounded-2xl p-5">
           <p className="text-xs text-muted">Memory</p>
           <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-primary">
             {overview ? `${overview.ram_percent}%` : "--%"}
@@ -218,7 +218,7 @@ export default function AdminMonitoringPage() {
           </p>
         </div>
 
-        <div className="glass-card rounded-2xl p-5">
+        <div className="admin-card rounded-2xl p-5">
           <p className="text-xs text-muted">Disk Usage</p>
           <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-primary">
             {overview ? `${overview.disk_percent}%` : "--%"}
@@ -228,7 +228,7 @@ export default function AdminMonitoringPage() {
           </div>
         </div>
 
-        <div className="glass-card flex flex-col justify-between rounded-2xl p-5">
+        <div className="admin-card flex flex-col justify-between rounded-2xl p-5">
           <p className="text-xs text-muted">Uptime &amp; Containers</p>
           <div>
             <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-primary">
@@ -241,7 +241,7 @@ export default function AdminMonitoringPage() {
         </div>
       </section>
 
-      <section className="glass-card rounded-2xl p-6">
+      <section className="admin-card rounded-2xl p-6">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
             <Activity className="h-4 w-4 text-accent" />
@@ -284,7 +284,7 @@ export default function AdminMonitoringPage() {
         <TelemetryChart points={history} />
       </section>
 
-      <section className="glass-card rounded-2xl p-6">
+      <section className="admin-card rounded-2xl p-6">
         <div className="mb-4 flex items-center gap-2.5">
           <Bell className="h-4 w-4 text-accent" />
           <h3 className="text-sm font-semibold text-primary">Alert Rules</h3>
@@ -294,7 +294,7 @@ export default function AdminMonitoringPage() {
           {rules.map((r) => (
             <div
               key={r.metric_name}
-              className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/[0.06] bg-canvas/60 px-4 py-3"
+              className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-canvas px-4 py-3"
             >
               <div>
                 <p className="font-mono text-xs font-semibold text-primary">{r.metric_name}</p>

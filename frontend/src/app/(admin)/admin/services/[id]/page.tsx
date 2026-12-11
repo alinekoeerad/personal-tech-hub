@@ -352,7 +352,7 @@ export default function ServiceDetailPage() {
       </div>
 
       {tab === "logs" && (
-        <section className="glass-card overflow-hidden rounded-2xl">
+        <section className="admin-card overflow-hidden rounded-2xl">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] px-5 py-3.5">
             <input
               type="text"
@@ -395,7 +395,7 @@ export default function ServiceDetailPage() {
       )}
 
       {tab === "acl" && service && (
-        <section className="glass-card space-y-6 rounded-2xl p-6">
+        <section className="admin-card space-y-6 rounded-2xl p-6">
           <div>
             <label className="mb-2 block text-xs font-medium text-muted">Access Policy</label>
             <select
@@ -462,7 +462,7 @@ export default function ServiceDetailPage() {
       )}
 
       {tab === "quotas" && (
-        <section className="glass-card space-y-6 rounded-2xl p-6">
+        <section className="admin-card space-y-6 rounded-2xl p-6">
           <form onSubmit={saveQuota} className="flex flex-wrap items-end gap-3">
             <div>
               <label className="mb-1 block text-xs text-muted">Role</label>
@@ -510,7 +510,7 @@ export default function ServiceDetailPage() {
       )}
 
       {tab === "secrets" && (
-        <section className="glass-card space-y-6 rounded-2xl p-6">
+        <section className="admin-card space-y-6 rounded-2xl p-6">
           <form onSubmit={saveSecret} className="grid gap-3 sm:grid-cols-3">
             <input
               type="text"
@@ -558,7 +558,7 @@ export default function ServiceDetailPage() {
       )}
 
       {tab === "overview" && service && (
-        <section className="glass-card space-y-5 rounded-2xl p-6">
+        <section className="admin-card space-y-5 rounded-2xl p-6">
           <div className="space-y-2 font-mono text-xs text-muted">
             <p>Slug: {service.slug}</p>
             <div className="flex flex-wrap items-center gap-2">

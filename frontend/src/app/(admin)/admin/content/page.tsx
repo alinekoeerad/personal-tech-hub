@@ -208,7 +208,7 @@ export default function AdminContentCMSPage() {
 
       {tab === "profile" && (
         <div className="space-y-6">
-          <form onSubmit={saveProfile} className="glass-card space-y-4 rounded-2xl p-6">
+          <form onSubmit={saveProfile} className="admin-card space-y-4 rounded-2xl p-6">
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-muted">Full Name</label>
@@ -258,7 +258,7 @@ export default function AdminContentCMSPage() {
             </button>
           </form>
 
-          <form onSubmit={uploadResume} className="glass-card space-y-4 rounded-2xl p-6">
+          <form onSubmit={uploadResume} className="admin-card space-y-4 rounded-2xl p-6">
             <div className="flex items-center gap-2">
               <FileUp className="h-4 w-4 text-accent" />
               <h3 className="text-sm font-semibold text-primary">Upload Resume PDF</h3>
@@ -283,7 +283,7 @@ export default function AdminContentCMSPage() {
 
       {tab === "entries" && (
         <div className="space-y-6">
-          <form onSubmit={addEntry} className="glass-card grid gap-3 rounded-2xl p-6 sm:grid-cols-2">
+          <form onSubmit={addEntry} className="admin-card grid gap-3 rounded-2xl p-6 sm:grid-cols-2">
             <select
               value={entryType}
               onChange={(e) =>
@@ -334,7 +334,7 @@ export default function AdminContentCMSPage() {
             {entries.map((en) => (
               <div
                 key={en.id}
-                className="glass-card flex items-center justify-between rounded-2xl px-5 py-3.5 text-xs"
+                className="admin-card flex items-center justify-between rounded-2xl px-5 py-3.5 text-xs"
               >
                 <div>
                   <span className="mr-2.5 rounded-md border border-white/10 bg-canvas px-2 py-0.5 font-mono text-[10px] text-info">
@@ -358,7 +358,7 @@ export default function AdminContentCMSPage() {
       )}
 
       {tab === "media" && (
-        <form onSubmit={uploadMedia} className="glass-card space-y-4 rounded-2xl p-6">
+        <form onSubmit={uploadMedia} className="admin-card space-y-4 rounded-2xl p-6">
           <div className="flex items-center gap-2">
             <ImageIcon className="h-4 w-4 text-accent" />
             <h3 className="text-sm font-semibold text-primary">

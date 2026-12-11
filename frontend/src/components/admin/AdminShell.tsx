@@ -42,7 +42,7 @@ const navGroups: { group: string; items: NavItem[] }[] = [
     group: "Access & Assets",
     items: [
       { label: "File Server", href: "/admin/files", icon: FolderOpen },
-      { label: "Users & Pass", href: "/admin/users", icon: Users },
+      { label: "Users & Passes", href: "/admin/users", icon: Users },
     ],
   },
   {
@@ -178,9 +178,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         </nav>
       </div>
 
-      <div className="space-y-2 border-t border-white/[0.07] pt-3">
+      <div className="space-y-2 border-t border-border pt-3">
         {user && (
-          <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2">
+          <div className="rounded-xl border border-border bg-canvas px-3 py-2">
             <p className="truncate text-xs font-medium text-primary">{user.email}</p>
             <p className="font-mono text-[10px] text-healthy">2FA Verified</p>
           </div>
@@ -188,7 +188,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         <button
           type="button"
           onClick={handleSignOut}
-          className="btn-press flex w-full items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-xs text-muted hover:bg-white/[0.06] hover:text-primary"
+          className="btn-press flex w-full items-center gap-2 rounded-xl border border-border bg-canvas px-3 py-2 text-xs text-muted hover:bg-elevated hover:text-primary"
         >
           <LogOut className="h-3.5 w-3.5" />
           <span>Sign Out</span>
@@ -199,7 +199,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen bg-canvas text-primary">
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 border-r border-white/[0.07] bg-surface/75 backdrop-blur-xl md:block">
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 border-r border-border bg-surface md:block">
         {sidebarContent}
       </aside>
 
@@ -227,12 +227,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       </AnimatePresence>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-white/[0.07] bg-canvas/75 px-4 backdrop-blur-xl sm:px-6 lg:px-8">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-canvas px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="rounded-lg border border-white/10 bg-surface p-1.5 text-muted hover:text-primary md:hidden"
+              className="rounded-lg border border-border bg-surface p-1.5 text-muted hover:text-primary md:hidden"
               aria-label="Open navigation"
             >
               <Menu className="h-4 w-4" />
@@ -247,11 +247,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={() => setPaletteOpen(true)}
-            className="btn-press inline-flex items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 text-xs text-muted hover:border-white/15 hover:text-primary"
+            className="btn-press inline-flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-1.5 text-xs text-muted hover:border-white/20 hover:text-primary"
           >
             <Command className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Quick Jump</span>
-            <kbd className="rounded border border-white/10 bg-black/30 px-1.5 py-0.5 font-mono text-[10px]">
+            <kbd className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[10px]">
               Ctrl K
             </kbd>
           </button>

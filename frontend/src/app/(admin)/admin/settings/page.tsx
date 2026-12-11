@@ -105,7 +105,7 @@ export default function AdminSettingsPage() {
         </p>
       </div>
 
-      <section className="glass-card rounded-2xl p-6">
+      <section className="admin-card rounded-2xl p-6">
         <h3 className="mb-4 text-sm font-semibold text-primary">Telemetry &amp; Retention</h3>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
@@ -143,7 +143,7 @@ export default function AdminSettingsPage() {
         </button>
       </section>
 
-      <section className="glass-card rounded-2xl p-6">
+      <section className="admin-card rounded-2xl p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <Database className="h-4 w-4 text-accent" />
@@ -166,7 +166,7 @@ export default function AdminSettingsPage() {
             {backups.map((b) => (
               <div
                 key={b.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-canvas/60 px-4 py-3 text-xs"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-canvas px-4 py-3 text-xs"
               >
                 <div>
                   <div className="flex items-center gap-2">

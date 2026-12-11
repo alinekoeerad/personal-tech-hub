@@ -79,10 +79,10 @@ export default function AdminAuditPage() {
         </form>
       </div>
 
-      <section className="glass-card overflow-hidden rounded-2xl">
+      <section className="admin-card overflow-hidden rounded-2xl">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-white/[0.07] bg-white/[0.02] text-muted">
+            <thead className="border-b border-border bg-elevated/70 text-muted">
               <tr>
                 <th className="px-4 py-3 font-medium">Timestamp</th>
                 <th className="px-4 py-3 font-medium">Actor</th>
@@ -91,7 +91,7 @@ export default function AdminAuditPage() {
                 <th className="px-4 py-3 font-medium">IP</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/[0.05]">
+            <tbody className="divide-y divide-border">
               {loading ? (
                 <tr>
                   <td colSpan={5} className="px-4 py-8 text-center text-muted">
@@ -107,7 +107,7 @@ export default function AdminAuditPage() {
                 </tr>
               ) : (
                 logs.map((l) => (
-                  <tr key={l.id} className="transition hover:bg-white/[0.02]">
+                  <tr key={l.id} className="transition hover:bg-elevated/40">
                     <td className="whitespace-nowrap px-4 py-3 font-mono text-muted tabular-nums">
                       {new Date(l.created_at).toLocaleString()}
                     </td>
