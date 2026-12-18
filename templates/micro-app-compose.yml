@@ -28,6 +28,7 @@ services:
       - "traefik.docker.network=pth-edge-net"
       # Local: http://hub.localhost/apps/<slug>  |  Prod: https://yourdomain.com/apps/<slug>
       - "traefik.http.routers.app-<slug>.rule=PathPrefix(`/apps/<slug>`)"
+      - "traefik.http.routers.app-<slug>.priority=100"
       - "traefik.http.routers.app-<slug>.entrypoints=web"
       # Production TLS override (uncomment on VPS):
       # - "traefik.http.routers.app-<slug>.entrypoints=websecure"

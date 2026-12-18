@@ -243,6 +243,7 @@ services:
       - "traefik.enable=true"
       - "traefik.docker.network=pth-edge-net"
       - "traefik.http.routers.frontend.rule=Host(`hub.localhost`)"
+      - "traefik.http.routers.frontend.priority=1"
       - "traefik.http.routers.frontend.entrypoints=web"
       - "traefik.http.routers.frontend.middlewares=security-headers@file"
       - "traefik.http.services.frontend.loadbalancer.server.port=3000"
