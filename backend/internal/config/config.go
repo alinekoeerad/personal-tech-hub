@@ -28,6 +28,7 @@ type Config struct {
 	GrafanaPublicURL     string
 	TelegramBotToken     string
 	TelegramAdminChatID  string
+	GithubToken          string
 
 	OffsiteBackupEnabled   bool
 	OffsiteBackupEndpoint  string
@@ -68,6 +69,7 @@ func Load() Config {
 		GrafanaPublicURL:     getEnv("GRAFANA_PUBLIC_URL", "http://grafana.localhost"),
 		TelegramBotToken:     getEnv("TELEGRAM_BOT_TOKEN", ""),
 		TelegramAdminChatID:  getEnv("TELEGRAM_ADMIN_CHAT_ID", ""),
+		GithubToken:          getEnv("GITHUB_TOKEN", ""),
 
 		OffsiteBackupEnabled:   getEnv("OFFSITE_BACKUP_ENABLED", "false") == "true",
 		OffsiteBackupEndpoint:  getEnv("OFFSITE_BACKUP_ENDPOINT", ""),

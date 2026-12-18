@@ -46,7 +46,7 @@
 | --- | --- | --- | --- | --- |
 | `/` | Portfolio Home | `Public` | `v3.0` | بدون هیچ لینک به `/login`، `/admin` یا `/portal` |
 | `/projects` | Selected Works | `Public` | `v3.0` | فقط معرفی + تصویر/ویدئو (Stealth Showcase) |
-| `/projects/[slug]` | Project Case Study | `Public` | `v3.0` | بدون اشاره به اجرای آنلاین یا هاست داخلی |
+| `/projects/[slug]` | Project Case Study | `Public` | `v3.1` | صفحه اختصاصی هر پروژه با Markdown، گالری رسانه، لینک گیتهاب و ایمپورت خودکار README (بدون اشاره به اجرای آنلاین یا `/apps/*`) |
 | `/resume` | Resume & Experience | `Public` | `v3.0` | رزومه تعاملی + لینک دانلود PDF |
 | `/login` | Sign In | `Unlisted` | `v1.0` | صفحه مخفی (بدون لینک در منوی عمومی) |
 | `/login/2fa` | Two-Factor Verification | `Admin` | `v1.0` | ورود کد ۶ رقمی TOTP |

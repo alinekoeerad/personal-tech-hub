@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowUpRight,
@@ -180,9 +181,12 @@ export default function PortfolioHomePage() {
                       )}
                     </div>
 
-                    <h3 className="text-lg font-semibold tracking-tight text-primary">
+                    <Link
+                      href={`/projects/${project.slug}`}
+                      className="block text-lg font-semibold tracking-tight text-primary transition hover:text-accent"
+                    >
                       {project.name}
-                    </h3>
+                    </Link>
                     <p className="mt-2 text-sm leading-relaxed text-muted">
                       {project.description}
                     </p>
@@ -221,18 +225,29 @@ export default function PortfolioHomePage() {
                     )}
                   </div>
 
-                  {project.tech_stack.length > 0 && (
-                    <div className="mt-6 flex flex-wrap gap-1.5 pt-2">
-                      {project.tech_stack.map((tech) => (
-                        <span
-                          key={tech}
-                          className="rounded-lg border border-white/[0.08] bg-canvas/80 px-2.5 py-1 font-mono text-[11px] text-muted"
-                        >
-                          {tech}
-                        </span>
-                      ))}
-                    </div>
-                  )}
+                  <div className="mt-6 flex flex-wrap items-center justify-between gap-3 pt-2">
+                    {project.tech_stack.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {project.tech_stack.map((tech) => (
+                          <span
+                            key={tech}
+                            className="rounded-lg border border-white/[0.08] bg-canvas/80 px-2.5 py-1 font-mono text-[11px] text-muted"
+                          >
+                            {tech}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <span />
+                    )}
+                    <Link
+                      href={`/projects/${project.slug}`}
+                      className="inline-flex items-center gap-1 font-mono text-xs text-accent hover:underline"
+                    >
+                      <span>Case Study</span>
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
                 </article>
               ))}
             </div>

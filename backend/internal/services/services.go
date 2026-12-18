@@ -37,6 +37,7 @@ type ServiceRecord struct {
 	MaintenanceMode   bool       `json:"maintenance_mode"`
 	TechStack         []string   `json:"tech_stack"`
 	GithubURL         string     `json:"github_url"`
+	ShowInPortfolio   bool       `json:"show_in_portfolio"`
 	LiveState         string     `json:"live_state"`
 	LiveStatus        string     `json:"live_status"`
 	ACL               []ACLEntry `json:"acl"`
@@ -61,7 +62,7 @@ func (h *Handler) HandleList(w http.ResponseWriter, r *http.Request) {
 	rows, err := h.pool.Query(r.Context(), `
 		SELECT id::text, slug, name, description, type, access_mode,
 		       internal_url, public_host_or_path, container_name, maintenance_mode,
-		       tech_stack, github_url, created_at, updated_at
+		       tech_stack, github_url, show_in_portfolio, created_at, updated_at
 		FROM projects_services
 		ORDER BY created_at DESC
 	`)
@@ -90,7 +91,7 @@ func (h *Handler) HandleList(w http.ResponseWriter, r *http.Request) {
 		if err := rows.Scan(
 			&s.ID, &s.Slug, &s.Name, &s.Description, &s.Type, &s.AccessMode,
 			&s.InternalURL, &s.PublicHostOrPath, &s.ContainerName, &s.MaintenanceMode,
-			&stackRaw, &s.GithubURL, &s.CreatedAt, &s.UpdatedAt,
+			&stackRaw, &s.GithubURL, &s.ShowInPortfolio, &s.CreatedAt, &s.UpdatedAt,
 		); err != nil {
 			httpx.WriteError(w, http.StatusInternalServerError, "failed to read service row")
 			return
@@ -151,6 +152,7 @@ type createServiceRequest struct {
 	ContainerName    string   `json:"container_name"`
 	TechStack        []string `json:"tech_stack"`
 	GithubURL        string   `json:"github_url"`
+	ShowInPortfolio  *bool    `json:"show_in_portfolio"`
 }
 
 // HandleCreate registers a new project or hosted micro-app service.
@@ -181,17 +183,22 @@ func (h *Handler) HandleCreate(w http.ResponseWriter, r *http.Request) {
 		stackJSON = []byte("[]")
 	}
 
+	showInPortfolio := req.Type == "showcase" || req.AccessMode == "public"
+	if req.ShowInPortfolio != nil {
+		showInPortfolio = *req.ShowInPortfolio
+	}
+
 	var id string
 	err := h.pool.QueryRow(r.Context(), `
 		INSERT INTO projects_services (
 			slug, name, description, type, access_mode,
-			internal_url, public_host_or_path, container_name, tech_stack, github_url
+			internal_url, public_host_or_path, container_name, tech_stack, github_url, show_in_portfolio
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 		RETURNING id::text
 	`, slug, name, req.Description, req.Type, req.AccessMode,
 		req.InternalURL, req.PublicHostOrPath, strings.TrimPrefix(req.ContainerName, "/"),
-		stackJSON, req.GithubURL,
+		stackJSON, strings.TrimSpace(req.GithubURL), showInPortfolio,
 	).Scan(&id)
 	if err != nil {
 		if strings.Contains(err.Error(), "duplicate key") {
@@ -223,13 +230,13 @@ func (h *Handler) HandleGet(w http.ResponseWriter, r *http.Request) {
 	err := h.pool.QueryRow(r.Context(), `
 		SELECT id::text, slug, name, description, type, access_mode,
 		       internal_url, public_host_or_path, container_name, maintenance_mode,
-		       tech_stack, github_url, created_at, updated_at
+		       tech_stack, github_url, show_in_portfolio, created_at, updated_at
 		FROM projects_services
 		WHERE id = $1
 	`, id).Scan(
 		&s.ID, &s.Slug, &s.Name, &s.Description, &s.Type, &s.AccessMode,
 		&s.InternalURL, &s.PublicHostOrPath, &s.ContainerName, &s.MaintenanceMode,
-		&stackRaw, &s.GithubURL, &s.CreatedAt, &s.UpdatedAt,
+		&stackRaw, &s.GithubURL, &s.ShowInPortfolio, &s.CreatedAt, &s.UpdatedAt,
 	)
 	if err != nil {
 		httpx.WriteError(w, http.StatusNotFound, "service not found")
@@ -282,6 +289,8 @@ type updateServiceRequest struct {
 	MaintenanceMode *bool   `json:"maintenance_mode"`
 	ContainerName   *string `json:"container_name"`
 	Description     *string `json:"description"`
+	GithubURL       *string `json:"github_url"`
+	ShowInPortfolio *bool   `json:"show_in_portfolio"`
 }
 
 // HandleUpdate updates service access policy, maintenance kill switch, or metadata.
@@ -324,6 +333,22 @@ func (h *Handler) HandleUpdate(w http.ResponseWriter, r *http.Request) {
 			UPDATE projects_services SET description = $1, updated_at = NOW() WHERE id = $2
 		`, *req.Description, id); err != nil {
 			httpx.WriteError(w, http.StatusInternalServerError, "failed to update description")
+			return
+		}
+	}
+	if req.GithubURL != nil {
+		if _, err := h.pool.Exec(r.Context(), `
+			UPDATE projects_services SET github_url = $1, updated_at = NOW() WHERE id = $2
+		`, strings.TrimSpace(*req.GithubURL), id); err != nil {
+			httpx.WriteError(w, http.StatusInternalServerError, "failed to update github_url")
+			return
+		}
+	}
+	if req.ShowInPortfolio != nil {
+		if _, err := h.pool.Exec(r.Context(), `
+			UPDATE projects_services SET show_in_portfolio = $1, updated_at = NOW() WHERE id = $2
+		`, *req.ShowInPortfolio, id); err != nil {
+			httpx.WriteError(w, http.StatusInternalServerError, "failed to update show_in_portfolio")
 			return
 		}
 	}

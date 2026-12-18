@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Cpu, ExternalLink, PauseCircle, Sparkles } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
@@ -102,7 +103,7 @@ export default function PortalAppsPage() {
                 )}
               </div>
 
-              <div className="mt-6">
+              <div className="mt-6 flex flex-col gap-2">
                 {app.maintenance_mode ? (
                   <div className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-warning/30 bg-warning/10 px-4 py-2.5 text-xs font-medium text-warning">
                     <PauseCircle className="h-4 w-4" />
@@ -119,6 +120,12 @@ export default function PortalAppsPage() {
                     <ExternalLink className="h-3.5 w-3.5" />
                   </a>
                 )}
+                <Link
+                  href={`/projects/${app.slug}`}
+                  className="btn-press inline-flex w-full items-center justify-center rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2 text-xs text-muted hover:text-primary"
+                >
+                  View Project Overview
+                </Link>
               </div>
             </article>
           ))}

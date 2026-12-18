@@ -3,9 +3,19 @@
 import { useEffect, useState, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
-import { FileUp, Image as ImageIcon, Plus, Save, Trash2 } from "lucide-react";
+import {
+  ExternalLink,
+  FileUp,
+  GitBranch,
+  Image as ImageIcon,
+  Plus,
+  RefreshCw,
+  Save,
+  Trash2,
+} from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
 import { Dropzone } from "@/components/ui/Dropzone";
+import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
 import { useToast } from "@/components/ui/ToastProvider";
 
 interface Entry {
@@ -16,16 +26,31 @@ interface Entry {
   description: string;
 }
 
-interface ServiceOption {
+interface MediaItem {
   id: string;
+  service_id: string;
+  media_type: "image" | "video";
+  caption: string;
+}
+
+interface AdminProject {
+  id: string;
+  slug: string;
   name: string;
-  access_mode: string;
+  description: string;
+  content_markdown: string;
+  content_source: string;
+  github_synced_at?: string;
+  show_in_portfolio: boolean;
+  tech_stack: string[];
+  github_url: string;
+  media: MediaItem[];
 }
 
 const cmsTabs = [
   { key: "profile", label: "Profile & Resume" },
   { key: "entries", label: "Experience & Skills" },
-  { key: "media", label: "Project Media" },
+  { key: "media", label: "Project Pages & Media" },
 ] as const;
 
 export default function AdminContentCMSPage() {
@@ -46,14 +71,37 @@ export default function AdminContentCMSPage() {
   const [entrySubtitle, setEntrySubtitle] = useState("");
   const [entryDesc, setEntryDesc] = useState("");
 
-  const [services, setServices] = useState<ServiceOption[]>([]);
-  const [selectedServiceId, setSelectedServiceId] = useState("");
+  // Project Pages & Media state
+  const [projects, setProjects] = useState<AdminProject[]>([]);
+  const [selectedProjectId, setSelectedProjectId] = useState("");
+  const [projDesc, setProjDesc] = useState("");
+  const [projGithub, setProjGithub] = useState("");
+  const [projStack, setProjStack] = useState("");
+  const [projShow, setProjShow] = useState(false);
+  const [projMarkdown, setProjMarkdown] = useState("");
+  const [projSource, setProjSource] = useState("manual");
+  const [projSyncedAt, setProjSyncedAt] = useState<string | undefined>(undefined);
+  const [mdMode, setMdMode] = useState<"write" | "preview">("write");
+  const [importing, setImporting] = useState(false);
+  const [savingProject, setSavingProject] = useState(false);
+
   const [mediaFile, setMediaFile] = useState<File | null>(null);
   const [mediaCaption, setMediaCaption] = useState("");
 
-  async function loadAll() {
+  function syncFormFromProject(proj: AdminProject | undefined) {
+    if (!proj) return;
+    setProjDesc(proj.description || "");
+    setProjGithub(proj.github_url || "");
+    setProjStack((proj.tech_stack || []).join(", "));
+    setProjShow(Boolean(proj.show_in_portfolio));
+    setProjMarkdown(proj.content_markdown || "");
+    setProjSource(proj.content_source || "manual");
+    setProjSyncedAt(proj.github_synced_at);
+  }
+
+  async function loadAll(preserveSelectedId?: string) {
     try {
-      const [pubRes, svcRes] = await Promise.all([
+      const [pubRes, projRes] = await Promise.all([
         apiFetch<{
           profile: {
             full_name: string;
@@ -63,16 +111,20 @@ export default function AdminContentCMSPage() {
           };
           entries: Entry[];
         }>("/api/v1/public/portfolio"),
-        apiFetch<{ services: ServiceOption[] }>("/api/v1/admin/services"),
+        apiFetch<{ projects: AdminProject[] }>("/api/v1/admin/content/projects"),
       ]);
       setFullName(pubRes.profile.full_name);
       setHeadline(pubRes.profile.headline);
       setBio(pubRes.profile.bio_markdown);
       setGithub(pubRes.profile.social_links?.github || "");
       setEntries(pubRes.entries || []);
-      setServices(svcRes.services || []);
-      if (svcRes.services?.length && !selectedServiceId) {
-        setSelectedServiceId(svcRes.services[0].id);
+
+      const list = projRes.projects || [];
+      setProjects(list);
+      const targetId = preserveSelectedId || selectedProjectId || list[0]?.id || "";
+      if (targetId) {
+        setSelectedProjectId(targetId);
+        syncFormFromProject(list.find((p) => p.id === targetId) || list[0]);
       }
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
@@ -84,6 +136,13 @@ export default function AdminContentCMSPage() {
   useEffect(() => {
     loadAll();
   }, []);
+
+  const currentProject = projects.find((p) => p.id === selectedProjectId);
+
+  function handleSelectProject(id: string) {
+    setSelectedProjectId(id);
+    syncFormFromProject(projects.find((p) => p.id === id));
+  }
 
   async function saveProfile(e: FormEvent) {
     e.preventDefault();
@@ -138,7 +197,7 @@ export default function AdminContentCMSPage() {
       setEntrySubtitle("");
       setEntryDesc("");
       toast.success("Entry added to portfolio.");
-      await loadAll();
+      await loadAll(selectedProjectId);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Failed to add entry");
     }
@@ -147,16 +206,79 @@ export default function AdminContentCMSPage() {
   async function deleteEntry(id: string) {
     await apiFetch(`/api/v1/admin/content/entries/${id}`, { method: "DELETE" });
     toast.info("Entry removed.");
-    await loadAll();
+    await loadAll(selectedProjectId);
+  }
+
+  async function handleImportGitHub() {
+    if (!selectedProjectId) return;
+    if (!projGithub.trim()) {
+      toast.error("Enter a GitHub repository URL first.");
+      return;
+    }
+    setImporting(true);
+    try {
+      const res = await apiFetch<{
+        github_url: string;
+        description: string;
+        tech_stack: string[];
+        content_markdown: string;
+        content_source: string;
+        github_synced_at: string;
+      }>(`/api/v1/admin/content/projects/${selectedProjectId}/import-github`, {
+        method: "POST",
+        body: JSON.stringify({ github_url: projGithub.trim() }),
+      });
+      setProjGithub(res.github_url);
+      if (res.description) setProjDesc(res.description);
+      if (res.tech_stack?.length) setProjStack(res.tech_stack.join(", "));
+      setProjMarkdown(res.content_markdown);
+      setProjSource(res.content_source);
+      setProjSyncedAt(res.github_synced_at);
+      toast.success("README & metadata imported from GitHub.");
+      await loadAll(selectedProjectId);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "GitHub import failed");
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  async function handleSaveProject(e: FormEvent) {
+    e.preventDefault();
+    if (!selectedProjectId) return;
+    setSavingProject(true);
+    try {
+      const stackArr = projStack
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      await apiFetch(`/api/v1/admin/content/projects/${selectedProjectId}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          description: projDesc,
+          github_url: projGithub,
+          tech_stack: stackArr,
+          content_markdown: projMarkdown,
+          content_source: projSource,
+          show_in_portfolio: projShow,
+        }),
+      });
+      toast.success("Project page saved.");
+      await loadAll(selectedProjectId);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to save project page");
+    } finally {
+      setSavingProject(false);
+    }
   }
 
   async function uploadMedia(e: FormEvent) {
     e.preventDefault();
-    if (!mediaFile || !selectedServiceId) return;
+    if (!mediaFile || !selectedProjectId) return;
     const form = new FormData();
     form.append("file", mediaFile);
     form.append("caption", mediaCaption);
-    const res = await fetch(`/api/v1/admin/content/projects/${selectedServiceId}/media`, {
+    const res = await fetch(`/api/v1/admin/content/projects/${selectedProjectId}/media`, {
       method: "POST",
       credentials: "include",
       body: form,
@@ -168,6 +290,13 @@ export default function AdminContentCMSPage() {
     setMediaFile(null);
     setMediaCaption("");
     toast.success("Project screenshot/video uploaded.");
+    await loadAll(selectedProjectId);
+  }
+
+  async function deleteMedia(mediaId: string) {
+    await apiFetch(`/api/v1/admin/content/media/${mediaId}`, { method: "DELETE" });
+    toast.info("Media item deleted.");
+    await loadAll(selectedProjectId);
   }
 
   return (
@@ -177,7 +306,8 @@ export default function AdminContentCMSPage() {
           Content &amp; Portfolio CMS
         </h2>
         <p className="mt-0.5 text-xs text-muted">
-          Manage your public English Stealth Portfolio profile, resume PDF, and case study media.
+          Manage your public English Stealth Portfolio, project case studies, GitHub README sync,
+          and media galleries.
         </p>
       </div>
 
@@ -358,25 +488,170 @@ export default function AdminContentCMSPage() {
       )}
 
       {tab === "media" && (
-        <form onSubmit={uploadMedia} className="admin-card space-y-4 rounded-2xl p-6">
-          <div className="flex items-center gap-2">
-            <ImageIcon className="h-4 w-4 text-accent" />
-            <h3 className="text-sm font-semibold text-primary">
-              Upload Project Screenshot or Demo Video
-            </h3>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <select
-              value={selectedServiceId}
-              onChange={(e) => setSelectedServiceId(e.target.value)}
-              className="input-field py-2 text-xs"
-            >
-              {services.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} ({s.access_mode})
-                </option>
-              ))}
-            </select>
+        <div className="space-y-6">
+          <section className="admin-card space-y-5 rounded-2xl p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+              <div className="flex items-center gap-3">
+                <select
+                  value={selectedProjectId}
+                  onChange={(e) => handleSelectProject(e.target.value)}
+                  className="input-field w-64 py-2 text-xs font-medium"
+                >
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} (/{p.slug})
+                    </option>
+                  ))}
+                </select>
+                {currentProject && (
+                  <a
+                    href={`/projects/${currentProject.slug}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn-press inline-flex items-center gap-1.5 rounded-xl border border-border bg-canvas px-3 py-2 font-mono text-xs text-primary hover:bg-elevated"
+                  >
+                    <span>Preview Page</span>
+                    <ExternalLink className="h-3.5 w-3.5 text-accent" />
+                  </a>
+                )}
+              </div>
+
+              {projSyncedAt && (
+                <span className="font-mono text-[11px] text-muted">
+                  GitHub synced: {new Date(projSyncedAt).toLocaleString()}
+                </span>
+              )}
+            </div>
+
+            <form onSubmit={handleSaveProject} className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-muted">
+                    GitHub Repository URL
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="url"
+                      value={projGithub}
+                      onChange={(e) => setProjGithub(e.target.value)}
+                      placeholder="https://github.com/username/repo"
+                      className="input-field py-2 font-mono text-xs"
+                    />
+                    <button
+                      type="button"
+                      disabled={importing || !projGithub.trim()}
+                      onClick={handleImportGitHub}
+                      className="btn-press inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-accent/30 bg-accent/15 px-3 py-2 text-xs font-medium text-accent hover:bg-accent/25 disabled:opacity-50"
+                    >
+                      {importing ? (
+                        <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <GitBranch className="h-3.5 w-3.5" />
+                      )}
+                      <span>{importing ? "Importing..." : "Import README"}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-muted">
+                    Tech Stack (comma-separated)
+                  </label>
+                  <input
+                    type="text"
+                    value={projStack}
+                    onChange={(e) => setProjStack(e.target.value)}
+                    placeholder="Go, Next.js, Qdrant, Docker"
+                    className="input-field py-2 font-mono text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-muted">Short Summary</label>
+                <input
+                  type="text"
+                  value={projDesc}
+                  onChange={(e) => setProjDesc(e.target.value)}
+                  placeholder="Concise 1-2 sentence overview for portfolio cards"
+                  className="input-field py-2 text-xs"
+                />
+              </div>
+
+              <label className="flex items-center gap-2 rounded-xl border border-border bg-canvas/70 px-3.5 py-2.5 text-xs text-primary">
+                <input
+                  type="checkbox"
+                  checked={projShow}
+                  onChange={(e) => setProjShow(e.target.checked)}
+                />
+                <span>
+                  Show dedicated page in Public Portfolio (keeps live app access rules separate)
+                </span>
+              </label>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-medium text-muted">
+                    Case Study Content (Markdown)
+                  </label>
+                  <div className="inline-flex rounded-lg border border-border bg-canvas p-0.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setMdMode("write")}
+                      className={`rounded-md px-2.5 py-1 ${
+                        mdMode === "write" ? "bg-elevated text-primary" : "text-muted"
+                      }`}
+                    >
+                      Write
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMdMode("preview")}
+                      className={`rounded-md px-2.5 py-1 ${
+                        mdMode === "preview" ? "bg-elevated text-primary" : "text-muted"
+                      }`}
+                    >
+                      Preview
+                    </button>
+                  </div>
+                </div>
+
+                {mdMode === "write" ? (
+                  <textarea
+                    rows={12}
+                    value={projMarkdown}
+                    onChange={(e) => {
+                      setProjMarkdown(e.target.value);
+                      setProjSource("manual");
+                    }}
+                    placeholder="# Architecture Overview&#10;Write Markdown or click Import README above..."
+                    className="input-field py-3 font-mono text-xs leading-relaxed"
+                  />
+                ) : (
+                  <div className="min-h-[260px] rounded-xl border border-border bg-canvas p-5">
+                    <MarkdownRenderer content={projMarkdown} />
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingProject}
+                className="btn-press inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent/90 disabled:opacity-50"
+              >
+                <Save className="h-3.5 w-3.5" />
+                <span>{savingProject ? "Saving..." : "Save Project Page"}</span>
+              </button>
+            </form>
+          </section>
+
+          <form onSubmit={uploadMedia} className="admin-card space-y-4 rounded-2xl p-6">
+            <div className="flex items-center gap-2">
+              <ImageIcon className="h-4 w-4 text-accent" />
+              <h3 className="text-sm font-semibold text-primary">
+                Project Screenshots &amp; Demo Videos
+              </h3>
+            </div>
             <input
               type="text"
               value={mediaCaption}
@@ -384,22 +659,48 @@ export default function AdminContentCMSPage() {
               placeholder="Caption (optional)"
               className="input-field py-2 text-xs"
             />
-          </div>
-          <Dropzone
-            file={mediaFile}
-            onFileSelect={setMediaFile}
-            accept="image/*,video/*"
-            label="Drop image or video here or click to browse"
-            hint="Displayed on public showcase project cards"
-          />
-          <button
-            type="submit"
-            disabled={!mediaFile}
-            className="btn-press rounded-xl bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent/90 disabled:opacity-50"
-          >
-            Upload Media
-          </button>
-        </form>
+            <Dropzone
+              file={mediaFile}
+              onFileSelect={setMediaFile}
+              accept="image/*,video/*"
+              label="Drop image or video here or click to browse"
+              hint="Displayed on the public /projects/[slug] gallery and portfolio card"
+            />
+            <button
+              type="submit"
+              disabled={!mediaFile}
+              className="btn-press rounded-xl bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent/90 disabled:opacity-50"
+            >
+              Upload Media
+            </button>
+
+            {currentProject && currentProject.media.length > 0 && (
+              <div className="grid gap-3 border-t border-border pt-4 sm:grid-cols-2">
+                {currentProject.media.map((m) => (
+                  <div
+                    key={m.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-mono text-[10px] uppercase text-info">
+                        {m.media_type}
+                      </span>
+                      <p className="truncate text-primary">{m.caption || m.id}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => deleteMedia(m.id)}
+                      className="text-muted transition hover:text-critical"
+                      aria-label="Delete media"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </form>
+        </div>
       )}
     </div>
   );

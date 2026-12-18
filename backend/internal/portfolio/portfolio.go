@@ -14,6 +14,7 @@ import (
 
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/audit"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/auth"
+	"github.com/alinekoeerad/personal-tech-hub/backend/internal/config"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/crypto"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/httpx"
 	"github.com/alinekoeerad/personal-tech-hub/backend/internal/storage"
@@ -48,25 +49,37 @@ type MediaItem struct {
 
 // PublicProject represents a public Stealth Showcase project (zero internal/demo hints).
 type PublicProject struct {
-	ID          string      `json:"id"`
-	Slug        string      `json:"slug"`
-	Name        string      `json:"name"`
-	Description string      `json:"description"`
-	TechStack   []string    `json:"tech_stack"`
-	GithubURL   string      `json:"github_url"`
-	Media       []MediaItem `json:"media"`
+	ID              string      `json:"id"`
+	Slug            string      `json:"slug"`
+	Name            string      `json:"name"`
+	Description     string      `json:"description"`
+	ContentMarkdown string      `json:"content_markdown,omitempty"`
+	ContentSource   string      `json:"content_source,omitempty"`
+	GithubSyncedAt  *time.Time  `json:"github_synced_at,omitempty"`
+	ShowInPortfolio bool        `json:"show_in_portfolio,omitempty"`
+	TechStack       []string    `json:"tech_stack"`
+	GithubURL       string      `json:"github_url"`
+	Media           []MediaItem `json:"media"`
 }
 
 // Handler serves Public Stealth Portfolio & Admin Content CMS endpoints.
 type Handler struct {
-	pool    *pgxpool.Pool
-	storage *storage.Client
-	logger  *slog.Logger
+	pool          *pgxpool.Pool
+	storage       *storage.Client
+	cfg           config.Config
+	logger        *slog.Logger
+	githubAPIBase string
 }
 
 // NewHandler constructs a portfolio Handler.
-func NewHandler(pool *pgxpool.Pool, storage *storage.Client, logger *slog.Logger) *Handler {
-	return &Handler{pool: pool, storage: storage, logger: logger}
+func NewHandler(pool *pgxpool.Pool, storage *storage.Client, cfg config.Config, logger *slog.Logger) *Handler {
+	return &Handler{
+		pool:          pool,
+		storage:       storage,
+		cfg:           cfg,
+		logger:        logger,
+		githubAPIBase: "https://api.github.com",
+	}
 }
 
 // HandlePublicPortfolio returns public profile, entries, and showcase projects (Stealth Showcase).
@@ -111,7 +124,7 @@ func (h *Handler) HandlePublicPortfolio(w http.ResponseWriter, r *http.Request) 
 	pRows, err := h.pool.Query(r.Context(), `
 		SELECT id::text, slug, name, description, tech_stack, github_url
 		FROM projects_services
-		WHERE access_mode = 'public' AND maintenance_mode = FALSE
+		WHERE (show_in_portfolio = TRUE OR access_mode = 'public') AND maintenance_mode = FALSE
 		ORDER BY created_at DESC
 	`)
 	if err == nil {
@@ -190,7 +203,7 @@ func (h *Handler) HandlePublicMedia(w http.ResponseWriter, r *http.Request) {
 		SELECT m.s3_key, m.mime_type
 		FROM project_media m
 		JOIN projects_services p ON p.id = m.service_id
-		WHERE m.id = $1 AND p.access_mode = 'public' AND p.maintenance_mode = FALSE
+		WHERE m.id = $1 AND (p.show_in_portfolio = TRUE OR p.access_mode = 'public') AND p.maintenance_mode = FALSE
 	`, id).Scan(&s3Key, &mimeType)
 	if err != nil {
 		httpx.WriteError(w, http.StatusNotFound, "media not found")
@@ -363,4 +376,260 @@ func (h *Handler) HandleDeleteMedia(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+}
+
+// HandlePublicProjectBySlug returns a single public Stealth Showcase Case Study page by slug.
+func (h *Handler) HandlePublicProjectBySlug(w http.ResponseWriter, r *http.Request) {
+	slug := strings.TrimSpace(r.PathValue("slug"))
+	if slug == "" {
+		httpx.WriteError(w, http.StatusBadRequest, "slug is required")
+		return
+	}
+
+	var p PublicProject
+	var stackRaw []byte
+	err := h.pool.QueryRow(r.Context(), `
+		SELECT id::text, slug, name, description, content_markdown, content_source,
+		       github_synced_at, tech_stack, github_url
+		FROM projects_services
+		WHERE slug = $1 AND (show_in_portfolio = TRUE OR access_mode = 'public') AND maintenance_mode = FALSE
+		LIMIT 1
+	`, slug).Scan(
+		&p.ID, &p.Slug, &p.Name, &p.Description, &p.ContentMarkdown, &p.ContentSource,
+		&p.GithubSyncedAt, &stackRaw, &p.GithubURL,
+	)
+	if err != nil {
+		httpx.WriteError(w, http.StatusNotFound, "project not found")
+		return
+	}
+	_ = json.Unmarshal(stackRaw, &p.TechStack)
+	if p.TechStack == nil {
+		p.TechStack = []string{}
+	}
+	p.Media = h.listMediaForService(r, p.ID)
+
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"project": p})
+}
+
+func (h *Handler) listMediaForService(r *http.Request, serviceID string) []MediaItem {
+	items := make([]MediaItem, 0)
+	rows, err := h.pool.Query(r.Context(), `
+		SELECT id::text, service_id::text, media_type, caption
+		FROM project_media
+		WHERE service_id = $1
+		ORDER BY sort_order ASC, created_at ASC
+	`, serviceID)
+	if err != nil {
+		return items
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var m MediaItem
+		if rows.Scan(&m.ID, &m.ServiceID, &m.MediaType, &m.Caption) == nil {
+			items = append(items, m)
+		}
+	}
+	return items
+}
+
+// HandleAdminListProjects lists all projects with full Case Study markdown, GitHub sync info, and media.
+func (h *Handler) HandleAdminListProjects(w http.ResponseWriter, r *http.Request) {
+	rows, err := h.pool.Query(r.Context(), `
+		SELECT id::text, slug, name, description, content_markdown, content_source,
+		       github_synced_at, show_in_portfolio, tech_stack, github_url
+		FROM projects_services
+		ORDER BY created_at DESC
+	`)
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "failed to list projects")
+		return
+	}
+	defer rows.Close()
+
+	projects := make([]PublicProject, 0)
+	projIndex := make(map[string]int)
+	for rows.Next() {
+		var p PublicProject
+		var stackRaw []byte
+		if rows.Scan(
+			&p.ID, &p.Slug, &p.Name, &p.Description, &p.ContentMarkdown, &p.ContentSource,
+			&p.GithubSyncedAt, &p.ShowInPortfolio, &stackRaw, &p.GithubURL,
+		) == nil {
+			_ = json.Unmarshal(stackRaw, &p.TechStack)
+			if p.TechStack == nil {
+				p.TechStack = []string{}
+			}
+			p.Media = []MediaItem{}
+			projIndex[p.ID] = len(projects)
+			projects = append(projects, p)
+		}
+	}
+
+	mRows, err := h.pool.Query(r.Context(), `
+		SELECT id::text, service_id::text, media_type, caption
+		FROM project_media
+		ORDER BY sort_order ASC, created_at ASC
+	`)
+	if err == nil {
+		defer mRows.Close()
+		for mRows.Next() {
+			var m MediaItem
+			if mRows.Scan(&m.ID, &m.ServiceID, &m.MediaType, &m.Caption) == nil {
+				if idx, ok := projIndex[m.ServiceID]; ok {
+					projects[idx].Media = append(projects[idx].Media, m)
+				}
+			}
+		}
+	}
+
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"projects": projects})
+}
+
+type updateProjectContentRequest struct {
+	Description     string   `json:"description"`
+	GithubURL       string   `json:"github_url"`
+	TechStack       []string `json:"tech_stack"`
+	ContentMarkdown string   `json:"content_markdown"`
+	ContentSource   string   `json:"content_source"`
+	ShowInPortfolio bool     `json:"show_in_portfolio"`
+}
+
+// HandleAdminUpdateProject updates a project's dedicated Case Study page content and visibility.
+func (h *Handler) HandleAdminUpdateProject(w http.ResponseWriter, r *http.Request) {
+	actor, _ := auth.CurrentUser(r.Context())
+	id := r.PathValue("id")
+
+	var req updateProjectContentRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if req.ContentSource == "" {
+		req.ContentSource = "manual"
+	}
+	stackJSON, _ := json.Marshal(req.TechStack)
+	if len(req.TechStack) == 0 {
+		stackJSON = []byte("[]")
+	}
+
+	tag, err := h.pool.Exec(r.Context(), `
+		UPDATE projects_services
+		SET description = $1,
+		    github_url = $2,
+		    tech_stack = $3,
+		    content_markdown = $4,
+		    content_source = $5,
+		    show_in_portfolio = $6,
+		    updated_at = NOW()
+		WHERE id = $7
+	`, strings.TrimSpace(req.Description), strings.TrimSpace(req.GithubURL), stackJSON,
+		req.ContentMarkdown, req.ContentSource, req.ShowInPortfolio, id)
+	if err != nil || tag.RowsAffected() == 0 {
+		httpx.WriteError(w, http.StatusBadRequest, "failed to update project content")
+		return
+	}
+
+	audit.Record(r.Context(), h.pool, h.logger, audit.Entry{
+		ActorUserID: &actor.ID,
+		ActorType:   "admin",
+		Action:      "PROJECT_CONTENT_UPDATED",
+		TargetType:  "service",
+		TargetID:    id,
+		IPAddress:   httpx.ClientIP(r),
+	})
+
+	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "updated"})
+}
+
+type importGitHubRequest struct {
+	GithubURL string `json:"github_url"`
+}
+
+// HandleAdminImportGitHub fetches README.md and repo metadata from GitHub and saves it to the project page.
+func (h *Handler) HandleAdminImportGitHub(w http.ResponseWriter, r *http.Request) {
+	actor, _ := auth.CurrentUser(r.Context())
+	id := r.PathValue("id")
+
+	var req importGitHubRequest
+	_ = json.NewDecoder(r.Body).Decode(&req)
+
+	var currentDesc, currentGithub string
+	var stackRaw []byte
+	err := h.pool.QueryRow(r.Context(), `
+		SELECT description, github_url, tech_stack
+		FROM projects_services
+		WHERE id = $1
+	`, id).Scan(&currentDesc, &currentGithub, &stackRaw)
+	if err != nil {
+		httpx.WriteError(w, http.StatusNotFound, "project not found")
+		return
+	}
+
+	targetURL := strings.TrimSpace(req.GithubURL)
+	if targetURL == "" {
+		targetURL = strings.TrimSpace(currentGithub)
+	}
+	if targetURL == "" {
+		httpx.WriteError(w, http.StatusBadRequest, "github_url is required")
+		return
+	}
+
+	imported, err := FetchGitHubRepoReadme(r.Context(), h.githubAPIBase, targetURL, h.cfg.GithubToken)
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+
+	var currentStack []string
+	_ = json.Unmarshal(stackRaw, &currentStack)
+	if len(currentStack) == 0 && len(imported.Topics) > 0 {
+		currentStack = imported.Topics
+	}
+	if currentStack == nil {
+		currentStack = []string{}
+	}
+	newStackJSON, _ := json.Marshal(currentStack)
+
+	newDesc := strings.TrimSpace(currentDesc)
+	if newDesc == "" && imported.Description != "" {
+		newDesc = imported.Description
+	}
+
+	var syncedAt time.Time
+	err = h.pool.QueryRow(r.Context(), `
+		UPDATE projects_services
+		SET github_url = $1,
+		    description = $2,
+		    tech_stack = $3,
+		    content_markdown = $4,
+		    content_source = 'github',
+		    github_synced_at = NOW(),
+		    updated_at = NOW()
+		WHERE id = $5
+		RETURNING github_synced_at
+	`, targetURL, newDesc, newStackJSON, imported.ReadmeMD, id).Scan(&syncedAt)
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "failed to save imported README")
+		return
+	}
+
+	audit.Record(r.Context(), h.pool, h.logger, audit.Entry{
+		ActorUserID: &actor.ID,
+		ActorType:   "admin",
+		Action:      "PROJECT_GITHUB_IMPORTED",
+		TargetType:  "service",
+		TargetID:    id,
+		IPAddress:   httpx.ClientIP(r),
+		Metadata:    map[string]any{"github_url": targetURL},
+	})
+
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"status":           "imported",
+		"github_url":       targetURL,
+		"description":      newDesc,
+		"tech_stack":       currentStack,
+		"content_markdown": imported.ReadmeMD,
+		"content_source":   "github",
+		"github_synced_at": syncedAt,
+	})
 }

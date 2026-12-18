@@ -37,6 +37,8 @@ interface ServiceRecord {
   container_name: string;
   public_host_or_path: string;
   maintenance_mode: boolean;
+  github_url: string;
+  show_in_portfolio: boolean;
   live_state: string;
   live_status: string;
 }
@@ -58,6 +60,9 @@ export default function AdminServicesPage() {
   >("private");
   const [containerName, setContainerName] = useState("");
   const [publicHost, setPublicHost] = useState("");
+  const [githubUrl, setGithubUrl] = useState("");
+  const [showInPortfolio, setShowInPortfolio] = useState(true);
+  const [autoImportReadme, setAutoImportReadme] = useState(true);
 
   // Edit Drawer state
   const [editTarget, setEditTarget] = useState<ServiceRecord | null>(null);
@@ -66,6 +71,8 @@ export default function AdminServicesPage() {
   >("private");
   const [editContainerName, setEditContainerName] = useState("");
   const [editDescription, setEditDescription] = useState("");
+  const [editGithubUrl, setEditGithubUrl] = useState("");
+  const [editShowInPortfolio, setEditShowInPortfolio] = useState(false);
 
   // Kill Switch confirmation
   const [killTarget, setKillTarget] = useState<ServiceRecord | null>(null);
@@ -125,7 +132,7 @@ export default function AdminServicesPage() {
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
     try {
-      await apiFetch("/api/v1/admin/services", {
+      const created = await apiFetch<{ id: string; slug: string }>("/api/v1/admin/services", {
         method: "POST",
         body: JSON.stringify({
           name,
@@ -134,14 +141,35 @@ export default function AdminServicesPage() {
           access_mode: accessMode,
           container_name: containerName,
           public_host_or_path: publicHost,
+          github_url: githubUrl,
+          show_in_portfolio: showInPortfolio,
         }),
       });
+      if (autoImportReadme && githubUrl.trim() && created?.id) {
+        try {
+          await apiFetch(`/api/v1/admin/content/projects/${created.id}/import-github`, {
+            method: "POST",
+            body: JSON.stringify({ github_url: githubUrl.trim() }),
+          });
+          toast.success("Service registered & GitHub README imported.");
+        } catch (impErr) {
+          toast.info(
+            `Service registered, but GitHub import failed: ${
+              impErr instanceof ApiError ? impErr.message : "check URL"
+            }`
+          );
+        }
+      } else {
+        toast.success("Service registered.");
+      }
       setName("");
       setSlug("");
       setContainerName("");
       setPublicHost("");
+      setGithubUrl("");
+      setShowInPortfolio(true);
+      setAutoImportReadme(true);
       setCreateOpen(false);
-      toast.success("Service registered.");
       await loadServices();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Failed to register service");
@@ -153,6 +181,8 @@ export default function AdminServicesPage() {
     setEditAccessMode(s.access_mode);
     setEditContainerName(s.container_name || "");
     setEditDescription(s.description || "");
+    setEditGithubUrl(s.github_url || "");
+    setEditShowInPortfolio(Boolean(s.show_in_portfolio));
   }
 
   async function handleEditSave(e: FormEvent) {
@@ -165,6 +195,8 @@ export default function AdminServicesPage() {
           access_mode: editAccessMode,
           container_name: editContainerName,
           description: editDescription,
+          github_url: editGithubUrl,
+          show_in_portfolio: editShowInPortfolio,
         }),
       });
       toast.success(`Updated ${editTarget.name}.`);
@@ -452,6 +484,40 @@ export default function AdminServicesPage() {
             />
           </div>
 
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-muted">
+              GitHub Repository URL (Optional)
+            </label>
+            <input
+              type="url"
+              value={githubUrl}
+              onChange={(e) => setGithubUrl(e.target.value)}
+              placeholder="https://github.com/username/repo"
+              className="input-field py-2 font-mono text-xs"
+            />
+          </div>
+
+          <div className="space-y-2 rounded-xl border border-border bg-canvas/60 p-3">
+            <label className="flex items-center gap-2 text-xs text-primary">
+              <input
+                type="checkbox"
+                checked={showInPortfolio}
+                onChange={(e) => setShowInPortfolio(e.target.checked)}
+              />
+              <span>Show project page in Public Portfolio</span>
+            </label>
+            {githubUrl.trim() && (
+              <label className="flex items-center gap-2 text-xs text-muted">
+                <input
+                  type="checkbox"
+                  checked={autoImportReadme}
+                  onChange={(e) => setAutoImportReadme(e.target.checked)}
+                />
+                <span>Auto-import README &amp; Tech Stack from GitHub</span>
+              </label>
+            )}
+          </div>
+
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
@@ -511,6 +577,26 @@ export default function AdminServicesPage() {
               ))}
             </select>
           </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-muted">GitHub Repository URL</label>
+            <input
+              type="url"
+              value={editGithubUrl}
+              onChange={(e) => setEditGithubUrl(e.target.value)}
+              placeholder="https://github.com/username/repo"
+              className="input-field py-2 font-mono text-xs"
+            />
+          </div>
+
+          <label className="flex items-center gap-2 rounded-xl border border-border bg-canvas/60 p-3 text-xs text-primary">
+            <input
+              type="checkbox"
+              checked={editShowInPortfolio}
+              onChange={(e) => setEditShowInPortfolio(e.target.checked)}
+            />
+            <span>Show project page in Public Portfolio</span>
+          </label>
 
           <div className="space-y-1.5">
             <label className="block text-xs font-medium text-muted">Description</label>
