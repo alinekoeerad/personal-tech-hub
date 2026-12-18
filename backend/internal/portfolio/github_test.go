@@ -25,17 +25,23 @@ func TestParseGitHubRepo(t *testing.T) {
 }
 
 func TestRewriteRelativeMarkdownLinks(t *testing.T) {
-	in := "# Demo\n![Arch](./docs/arch.png)\n![Ext](https://example.com/a.png)\n![Root](/img/logo.svg)"
+	in := "# Demo\n![Arch](./docs/arch.png)\n![Ext](https://example.com/a.png)\n![Root](/img/logo.svg)\n" +
+		`<img src="docs/assets/devtwitter-logo.jpg" width="130" />` + "\n" +
+		`<a href="README.fa.md">Persian</a>` + "\n" +
+		`[PRD](docs/PRD.md)`
 	out := RewriteRelativeMarkdownLinks(in, "alice", "rag-bot", "main")
 
-	if !strings.Contains(out, "![Arch](https://raw.githubusercontent.com/alice/rag-bot/main/docs/arch.png)") {
-		t.Fatalf("relative ./ path not rewritten: %s", out)
-	}
-	if !strings.Contains(out, "![Ext](https://example.com/a.png)") {
-		t.Fatalf("external URL should be unchanged: %s", out)
-	}
-	if !strings.Contains(out, "![Root](https://raw.githubusercontent.com/alice/rag-bot/main/img/logo.svg)") {
-		t.Fatalf("root-relative path not rewritten: %s", out)
+	for _, want := range []string{
+		"![Arch](https://raw.githubusercontent.com/alice/rag-bot/main/docs/arch.png)",
+		"![Ext](https://example.com/a.png)",
+		"![Root](https://raw.githubusercontent.com/alice/rag-bot/main/img/logo.svg)",
+		`src="https://raw.githubusercontent.com/alice/rag-bot/main/docs/assets/devtwitter-logo.jpg"`,
+		`href="https://github.com/alice/rag-bot/blob/main/README.fa.md"`,
+		"[PRD](https://github.com/alice/rag-bot/blob/main/docs/PRD.md)",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("expected %q in output, got:\n%s", want, out)
+		}
 	}
 }
 

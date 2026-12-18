@@ -23,7 +23,11 @@ type GitHubImportResult struct {
 	ReadmeMD      string
 }
 
-var mdImageRegex = regexp.MustCompile(`!\[([^\]]*)\]\(([^)\s]+)(\s+"[^"]*")?\)`)
+var (
+	mdLinkOrImageRegex = regexp.MustCompile(`(!?)\[([^\]]*)\]\(([^)\s]+)(\s+"[^"]*")?\)`)
+	htmlSrcRegex       = regexp.MustCompile(`(?i)\bsrc\s*=\s*"([^"]+)"`)
+	htmlHrefRegex      = regexp.MustCompile(`(?i)\bhref\s*=\s*"([^"]+)"`)
+)
 
 // ParseGitHubRepo extracts owner and repository name from a GitHub repository URL.
 func ParseGitHubRepo(rawURL string) (string, string, error) {
@@ -48,35 +52,66 @@ func ParseGitHubRepo(rawURL string) (string, string, error) {
 	return owner, repo, nil
 }
 
-// RewriteRelativeMarkdownLinks converts relative Markdown image paths into raw.githubusercontent.com URLs.
+func isAbsoluteOrAnchor(target string) bool {
+	lower := strings.ToLower(strings.TrimSpace(target))
+	return lower == "" ||
+		strings.HasPrefix(lower, "http://") ||
+		strings.HasPrefix(lower, "https://") ||
+		strings.HasPrefix(lower, "data:") ||
+		strings.HasPrefix(lower, "mailto:") ||
+		strings.HasPrefix(lower, "#")
+}
+
+// RewriteRelativeMarkdownLinks converts relative Markdown and HTML image/link paths into GitHub raw/blob URLs.
 func RewriteRelativeMarkdownLinks(md, owner, repo, branch string) string {
 	if branch == "" {
 		branch = "main"
 	}
 	rawBase := fmt.Sprintf("https://raw.githubusercontent.com/%s/%s/%s/", owner, repo, branch)
+	blobBase := fmt.Sprintf("https://github.com/%s/%s/blob/%s/", owner, repo, branch)
 
-	return mdImageRegex.ReplaceAllStringFunc(md, func(match string) string {
-		sub := mdImageRegex.FindStringSubmatch(match)
-		if len(sub) < 3 {
+	out := mdLinkOrImageRegex.ReplaceAllStringFunc(md, func(match string) string {
+		sub := mdLinkOrImageRegex.FindStringSubmatch(match)
+		if len(sub) < 4 {
 			return match
 		}
-		alt := sub[1]
-		target := sub[2]
+		bang := sub[1]
+		label := sub[2]
+		target := sub[3]
 		title := ""
-		if len(sub) >= 4 {
-			title = sub[3]
+		if len(sub) >= 5 {
+			title = sub[4]
 		}
-		lower := strings.ToLower(target)
-		if strings.HasPrefix(lower, "http://") ||
-			strings.HasPrefix(lower, "https://") ||
-			strings.HasPrefix(lower, "data:") ||
-			strings.HasPrefix(target, "#") {
+		if isAbsoluteOrAnchor(target) {
 			return match
 		}
-		cleanPath := strings.TrimPrefix(target, "./")
-		cleanPath = strings.TrimPrefix(cleanPath, "/")
-		return fmt.Sprintf("![%s](%s%s%s)", alt, rawBase, cleanPath, title)
+		cleanPath := strings.TrimPrefix(strings.TrimPrefix(target, "./"), "/")
+		base := blobBase
+		if bang == "!" {
+			base = rawBase
+		}
+		return fmt.Sprintf("%s[%s](%s%s%s)", bang, label, base, cleanPath, title)
 	})
+
+	out = htmlSrcRegex.ReplaceAllStringFunc(out, func(match string) string {
+		sub := htmlSrcRegex.FindStringSubmatch(match)
+		if len(sub) < 2 || isAbsoluteOrAnchor(sub[1]) {
+			return match
+		}
+		cleanPath := strings.TrimPrefix(strings.TrimPrefix(sub[1], "./"), "/")
+		return fmt.Sprintf(`src="%s%s"`, rawBase, cleanPath)
+	})
+
+	out = htmlHrefRegex.ReplaceAllStringFunc(out, func(match string) string {
+		sub := htmlHrefRegex.FindStringSubmatch(match)
+		if len(sub) < 2 || isAbsoluteOrAnchor(sub[1]) {
+			return match
+		}
+		cleanPath := strings.TrimPrefix(strings.TrimPrefix(sub[1], "./"), "/")
+		return fmt.Sprintf(`href="%s%s"`, blobBase, cleanPath)
+	})
+
+	return out
 }
 
 // FetchGitHubRepoReadme fetches repository metadata and README.md content from GitHub REST API.
