@@ -197,6 +197,18 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/v1/admin/access-requests", authHandler.RequireAdmin(portfolioHandler.HandleAdminListAccessRequests))
 	s.mux.HandleFunc("POST /api/v1/admin/access-requests/{id}/approve", authHandler.RequireAdmin(portfolioHandler.HandleAdminApproveAccessRequest))
 	s.mux.HandleFunc("POST /api/v1/admin/access-requests/{id}/reject", authHandler.RequireAdmin(portfolioHandler.HandleAdminRejectAccessRequest))
+	s.mux.HandleFunc("GET /api/v1/public/garage", portfolioHandler.HandlePublicListGarage)
+	s.mux.HandleFunc("GET /api/v1/public/garage-media/{id}", portfolioHandler.HandlePublicGarageMedia)
+	s.mux.HandleFunc("GET /api/v1/public/garage/{id}/cover", portfolioHandler.HandlePublicGarageCover)
+	s.mux.HandleFunc("GET /api/v1/public/garage/{slug}", portfolioHandler.HandlePublicGetGaragePost)
+	s.mux.HandleFunc("GET /api/v1/admin/content/garage", authHandler.RequireAdmin(portfolioHandler.HandleAdminListGarage))
+	s.mux.HandleFunc("POST /api/v1/admin/content/garage", authHandler.RequireAdmin(portfolioHandler.HandleAdminCreateGaragePost))
+	s.mux.HandleFunc("PUT /api/v1/admin/content/garage/{id}", authHandler.RequireAdmin(portfolioHandler.HandleAdminUpdateGaragePost))
+	s.mux.HandleFunc("DELETE /api/v1/admin/content/garage/{id}", authHandler.RequireAdmin(portfolioHandler.HandleAdminDeleteGaragePost))
+	s.mux.HandleFunc("POST /api/v1/admin/content/garage/{id}/cover", authHandler.RequireAdmin(portfolioHandler.HandleAdminUploadGarageCover))
+	s.mux.HandleFunc("DELETE /api/v1/admin/content/garage/{id}/cover", authHandler.RequireAdmin(portfolioHandler.HandleAdminDeleteGarageCover))
+	s.mux.HandleFunc("POST /api/v1/admin/content/garage/{id}/media", authHandler.RequireAdmin(portfolioHandler.HandleAdminUploadGarageMedia))
+	s.mux.HandleFunc("DELETE /api/v1/admin/content/garage-media/{id}", authHandler.RequireAdmin(portfolioHandler.HandleAdminDeleteGarageMedia))
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {

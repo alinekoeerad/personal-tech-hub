@@ -71,6 +71,7 @@ type PublicProject struct {
 	LiveURLLabel       string      `json:"live_url_label"`
 	AllowAccessRequest bool        `json:"allow_access_request"`
 	AccessRequestLabel string      `json:"access_request_label"`
+	IsFeatured         bool        `json:"is_featured"`
 	Media              []MediaItem `json:"media"`
 }
 
@@ -151,7 +152,7 @@ func (h *Handler) HandlePublicPortfolio(w http.ResponseWriter, r *http.Request) 
 	projIndex := make(map[string]int)
 	pRows, err := h.pool.Query(r.Context(), `
 		SELECT id::text, slug, name, description, tech_stack, github_url,
-		       live_url, live_url_label, allow_access_request, access_request_label
+		       live_url, live_url_label, allow_access_request, access_request_label, is_featured
 		FROM projects_services
 		WHERE (show_in_portfolio = TRUE OR access_mode = 'public') AND maintenance_mode = FALSE
 		ORDER BY created_at DESC
@@ -163,7 +164,7 @@ func (h *Handler) HandlePublicPortfolio(w http.ResponseWriter, r *http.Request) 
 			var stackRaw []byte
 			if pRows.Scan(
 				&p.ID, &p.Slug, &p.Name, &p.Description, &stackRaw, &p.GithubURL,
-				&p.LiveURL, &p.LiveURLLabel, &p.AllowAccessRequest, &p.AccessRequestLabel,
+				&p.LiveURL, &p.LiveURLLabel, &p.AllowAccessRequest, &p.AccessRequestLabel, &p.IsFeatured,
 			) == nil {
 				_ = json.Unmarshal(stackRaw, &p.TechStack)
 				if p.TechStack == nil {
@@ -193,10 +194,41 @@ func (h *Handler) HandlePublicPortfolio(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 
+	garagePosts := make([]GaragePost, 0)
+	gRows, err := h.pool.Query(r.Context(), `
+		SELECT id::text, slug, title, summary, language, tags, github_url, live_url,
+		       cover_s3_key, is_published, is_pinned, view_count, published_at, created_at, updated_at
+		FROM garage_posts
+		WHERE is_published = TRUE
+		ORDER BY is_pinned DESC, view_count DESC, COALESCE(published_at, created_at) DESC
+		LIMIT 3
+	`)
+	if err == nil {
+		defer gRows.Close()
+		for gRows.Next() {
+			var gp GaragePost
+			var tagsRaw []byte
+			var coverKey string
+			if gRows.Scan(
+				&gp.ID, &gp.Slug, &gp.Title, &gp.Summary, &gp.Language, &tagsRaw,
+				&gp.GithubURL, &gp.LiveURL, &coverKey,
+				&gp.IsPublished, &gp.IsPinned, &gp.ViewCount, &gp.PublishedAt, &gp.CreatedAt, &gp.UpdatedAt,
+			) == nil {
+				gp.HasCover = coverKey != ""
+				_ = json.Unmarshal(tagsRaw, &gp.Tags)
+				if gp.Tags == nil {
+					gp.Tags = []string{}
+				}
+				garagePosts = append(garagePosts, gp)
+			}
+		}
+	}
+
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
-		"profile":  prof,
-		"entries":  entries,
-		"projects": projects,
+		"profile":      prof,
+		"entries":      entries,
+		"projects":     projects,
+		"garage_posts": garagePosts,
 	})
 }
 
@@ -798,14 +830,14 @@ func (h *Handler) HandlePublicProjectBySlug(w http.ResponseWriter, r *http.Reque
 	err := h.pool.QueryRow(r.Context(), `
 		SELECT id::text, slug, name, description, content_markdown, content_source,
 		       github_synced_at, tech_stack, github_url,
-		       live_url, live_url_label, allow_access_request, access_request_label
+		       live_url, live_url_label, allow_access_request, access_request_label, is_featured
 		FROM projects_services
 		WHERE slug = $1 AND (show_in_portfolio = TRUE OR access_mode = 'public') AND maintenance_mode = FALSE
 		LIMIT 1
 	`, slug).Scan(
 		&p.ID, &p.Slug, &p.Name, &p.Description, &p.ContentMarkdown, &p.ContentSource,
 		&p.GithubSyncedAt, &stackRaw, &p.GithubURL,
-		&p.LiveURL, &p.LiveURLLabel, &p.AllowAccessRequest, &p.AccessRequestLabel,
+		&p.LiveURL, &p.LiveURLLabel, &p.AllowAccessRequest, &p.AccessRequestLabel, &p.IsFeatured,
 	)
 	if err != nil {
 		httpx.WriteError(w, http.StatusNotFound, "project not found")
@@ -846,7 +878,7 @@ func (h *Handler) HandleAdminListProjects(w http.ResponseWriter, r *http.Request
 	rows, err := h.pool.Query(r.Context(), `
 		SELECT id::text, slug, name, description, content_markdown, content_source,
 		       github_synced_at, show_in_portfolio, tech_stack, github_url,
-		       live_url, live_url_label, allow_access_request, access_request_label
+		       live_url, live_url_label, allow_access_request, access_request_label, is_featured
 		FROM projects_services
 		ORDER BY created_at DESC
 	`)
@@ -864,7 +896,7 @@ func (h *Handler) HandleAdminListProjects(w http.ResponseWriter, r *http.Request
 		if rows.Scan(
 			&p.ID, &p.Slug, &p.Name, &p.Description, &p.ContentMarkdown, &p.ContentSource,
 			&p.GithubSyncedAt, &p.ShowInPortfolio, &stackRaw, &p.GithubURL,
-			&p.LiveURL, &p.LiveURLLabel, &p.AllowAccessRequest, &p.AccessRequestLabel,
+			&p.LiveURL, &p.LiveURLLabel, &p.AllowAccessRequest, &p.AccessRequestLabel, &p.IsFeatured,
 		) == nil {
 			_ = json.Unmarshal(stackRaw, &p.TechStack)
 			if p.TechStack == nil {
@@ -903,6 +935,7 @@ type updateProjectContentRequest struct {
 	LiveURLLabel       string   `json:"live_url_label"`
 	AllowAccessRequest bool     `json:"allow_access_request"`
 	AccessRequestLabel string   `json:"access_request_label"`
+	IsFeatured         *bool    `json:"is_featured"`
 	TechStack          []string `json:"tech_stack"`
 	ContentMarkdown    string   `json:"content_markdown"`
 	ContentSource      string   `json:"content_source"`
@@ -930,6 +963,10 @@ func (h *Handler) HandleAdminUpdateProject(w http.ResponseWriter, r *http.Reques
 	if reqLabel == "" {
 		reqLabel = "Request Demo Access"
 	}
+	isFeatured := true
+	if req.IsFeatured != nil {
+		isFeatured = *req.IsFeatured
+	}
 	stackJSON, _ := json.Marshal(req.TechStack)
 	if len(req.TechStack) == 0 {
 		stackJSON = []byte("[]")
@@ -943,14 +980,15 @@ func (h *Handler) HandleAdminUpdateProject(w http.ResponseWriter, r *http.Reques
 		    live_url_label = $4,
 		    allow_access_request = $5,
 		    access_request_label = $6,
-		    tech_stack = $7,
-		    content_markdown = $8,
-		    content_source = $9,
-		    show_in_portfolio = $10,
+		    is_featured = $7,
+		    tech_stack = $8,
+		    content_markdown = $9,
+		    content_source = $10,
+		    show_in_portfolio = $11,
 		    updated_at = NOW()
-		WHERE id = $11
+		WHERE id = $12
 	`, strings.TrimSpace(req.Description), strings.TrimSpace(req.GithubURL),
-		strings.TrimSpace(req.LiveURL), liveLabel, req.AllowAccessRequest, reqLabel,
+		strings.TrimSpace(req.LiveURL), liveLabel, req.AllowAccessRequest, reqLabel, isFeatured,
 		stackJSON, req.ContentMarkdown, req.ContentSource, req.ShowInPortfolio, id)
 	if err != nil || tag.RowsAffected() == 0 {
 		httpx.WriteError(w, http.StatusBadRequest, "failed to update project content")

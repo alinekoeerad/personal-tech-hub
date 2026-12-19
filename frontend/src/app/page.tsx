@@ -10,15 +10,18 @@ import {
   Briefcase,
   Code2,
   Cpu,
+  Eye,
   FileDown,
   Globe,
   GraduationCap,
   KeyRound,
   Linkedin,
   Mail,
+  Pin,
   RefreshCw,
   Send,
   Terminal,
+  Wrench,
   X,
 } from "lucide-react";
 import { AccessRequestModal } from "@/components/ui/AccessRequestModal";
@@ -63,7 +66,22 @@ interface PublicProject {
   live_url_label?: string;
   allow_access_request?: boolean;
   access_request_label?: string;
+  is_featured?: boolean;
   media: MediaItem[];
+}
+
+interface GaragePost {
+  id: string;
+  slug: string;
+  title: string;
+  summary: string;
+  language: "en" | "fa";
+  tags: string[];
+  has_cover: boolean;
+  is_pinned: boolean;
+  view_count: number;
+  published_at?: string;
+  created_at: string;
 }
 
 const fallbackProfile: Profile = {
@@ -195,6 +213,8 @@ export default function PortfolioHomePage() {
   const [profile, setProfile] = useState<Profile>(fallbackProfile);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [projects, setProjects] = useState<PublicProject[]>([]);
+  const [garagePosts, setGaragePosts] = useState<GaragePost[]>([]);
+  const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [lightbox, setLightbox] = useState<{ src: string; caption: string } | null>(null);
@@ -212,6 +232,7 @@ export default function PortfolioHomePage() {
       if (data.profile) setProfile(data.profile);
       if (data.entries) setEntries(data.entries);
       if (data.projects) setProjects(data.projects);
+      if (data.garage_posts) setGaragePosts(data.garage_posts);
     } catch {
       setLoadError(true);
     } finally {
@@ -238,12 +259,18 @@ export default function PortfolioHomePage() {
   const achievements = entries.filter((e) => e.entry_type === "achievement");
   const socialItems = getSocialItems(profile.social_links);
 
+  const featuredProjects = projects.filter((p) => p.is_featured !== false);
+  const displayProjects = featuredProjects.length > 0 ? featuredProjects : projects;
+
   const projectsGridClass =
-    projects.length === 1
+    displayProjects.length === 1
       ? "grid gap-6 grid-cols-1"
-      : projects.length === 3
+      : displayProjects.length === 3
         ? "grid gap-6 grid-cols-1 md:grid-cols-2 lg:grid-cols-3"
         : "grid gap-6 grid-cols-1 md:grid-cols-2";
+
+  const toggleCard = (key: string) =>
+    setExpandedCards((prev) => ({ ...prev, [key]: !prev[key] }));
 
   return (
     <div className="min-h-screen bg-canvas text-primary">
@@ -261,6 +288,9 @@ export default function PortfolioHomePage() {
             <a href="#projects" className="transition hover:text-primary">
               Projects
             </a>
+            <Link href="/garage" className="transition hover:text-primary">
+              Garage
+            </Link>
             <a href="#experience" className="transition hover:text-primary">
               Experience
             </a>
@@ -366,13 +396,22 @@ export default function PortfolioHomePage() {
         </motion.section>
 
         <section id="projects" className="mt-24 space-y-8 scroll-mt-24">
-          <div className="flex items-end justify-between border-b border-white/[0.07] pb-4">
+          <div className="flex flex-wrap items-end justify-between gap-3 border-b border-white/[0.07] pb-4">
             <div>
               <h2 className="text-xl font-semibold tracking-tight text-primary">Selected Works</h2>
               <p className="mt-1 text-xs text-muted">
                 Systems engineering, distributed backends, and applied AI architecture.
               </p>
             </div>
+            {projects.length > 0 && (
+              <Link
+                href="/projects"
+                className="inline-flex items-center gap-1 font-mono text-xs text-accent hover:underline"
+              >
+                <span>All Projects ({projects.length})</span>
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </Link>
+            )}
           </div>
 
           {loading && projects.length === 0 ? (
@@ -380,13 +419,13 @@ export default function PortfolioHomePage() {
               <div className="glass-card h-56 animate-pulse rounded-2xl p-6" />
               <div className="glass-card h-56 animate-pulse rounded-2xl p-6" />
             </div>
-          ) : projects.length === 0 ? (
+          ) : displayProjects.length === 0 ? (
             <div className="glass-card rounded-2xl p-8 text-sm text-muted">
               Selected engineering case studies will appear here shortly.
             </div>
           ) : (
             <div className={projectsGridClass}>
-              {projects.map((project) => {
+              {displayProjects.map((project) => {
                 const previewMedia = project.media.slice(0, 1);
                 const extraMediaCount = Math.max(0, project.media.length - 1);
                 return (
@@ -521,6 +560,118 @@ export default function PortfolioHomePage() {
           )}
         </section>
 
+        {garagePosts.length > 0 && (
+          <section id="garage" className="mt-24 space-y-8 scroll-mt-24">
+            <div className="flex flex-wrap items-end justify-between gap-3 border-b border-white/[0.07] pb-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Wrench className="h-4 w-4 text-accent" />
+                  <h2 className="text-xl font-semibold tracking-tight text-primary">
+                    From the Garage
+                  </h2>
+                </div>
+                <p className="mt-1 text-xs text-muted">
+                  Weekend builds, everyday tools, and bilingual engineering notes.
+                </p>
+              </div>
+              <Link
+                href="/garage"
+                className="inline-flex items-center gap-1 font-mono text-xs text-accent hover:underline"
+              >
+                <span>Explore Garage</span>
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+
+            <div
+              className={
+                garagePosts.length === 1
+                  ? "grid gap-6 grid-cols-1"
+                  : garagePosts.length === 3
+                    ? "grid gap-6 grid-cols-1 md:grid-cols-2 lg:grid-cols-3"
+                    : "grid gap-6 grid-cols-1 md:grid-cols-2"
+              }
+            >
+              {garagePosts.map((post) => {
+                const isRtl = post.language === "fa";
+                return (
+                  <article
+                    key={post.id}
+                    className="glass-card group flex flex-col justify-between rounded-2xl p-6"
+                  >
+                    <div>
+                      {post.has_cover && (
+                        <Link
+                          href={`/garage/${post.slug}`}
+                          className="mb-4 block overflow-hidden rounded-xl border border-white/10 bg-canvas"
+                        >
+                          <img
+                            src={`/api/v1/public/garage/${post.id}/cover`}
+                            alt={post.title}
+                            loading="lazy"
+                            className="h-40 w-full object-cover transition duration-300 group-hover:scale-[1.02]"
+                          />
+                        </Link>
+                      )}
+
+                      <div className="mb-2.5 flex items-center justify-between font-mono text-[11px] text-muted">
+                        <div className="flex items-center gap-2">
+                          {post.is_pinned && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-accent/15 px-2 py-0.5 text-accent">
+                              <Pin className="h-3 w-3" /> Pinned
+                            </span>
+                          )}
+                          <span className="rounded-md border border-white/10 bg-canvas px-1.5 py-0.5 uppercase">
+                            {post.language}
+                          </span>
+                        </div>
+                        <span className="inline-flex items-center gap-1">
+                          <Eye className="h-3 w-3" />
+                          {post.view_count}
+                        </span>
+                      </div>
+
+                      <div dir={isRtl ? "rtl" : "ltr"} className={isRtl ? "font-fa" : ""}>
+                        <Link
+                          href={`/garage/${post.slug}`}
+                          className="block text-base font-semibold tracking-tight text-primary transition hover:text-accent"
+                        >
+                          {post.title}
+                        </Link>
+                        {post.summary && (
+                          <p className="mt-2 line-clamp-3 text-xs leading-relaxed text-muted">
+                            {post.summary}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-3">
+                      <div className="flex flex-wrap gap-1.5">
+                        {(post.tags || []).slice(0, 3).map((t) => (
+                          <span
+                            key={t}
+                            className="rounded-lg border border-white/[0.08] bg-canvas/80 px-2 py-0.5 font-mono text-[11px] text-muted"
+                          >
+                            #{t}
+                          </span>
+                        ))}
+                      </div>
+                      <Link
+                        href={`/garage/${post.slug}`}
+                        className="inline-flex items-center gap-1 font-mono text-xs text-accent hover:underline"
+                      >
+                        <span>{isRtl ? "مطالعه" : "Read"}</span>
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </Link>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
         {(experiences.length > 0 ||
           skills.length > 0 ||
           education.length > 0 ||
@@ -540,7 +691,7 @@ export default function PortfolioHomePage() {
                     <h3 className="text-sm font-semibold text-primary">Experience</h3>
                   </div>
                   <div className="relative space-y-5 border-l border-white/10 pl-5">
-                    {experiences.map((e) => (
+                    {(expandedCards.experience ? experiences : experiences.slice(0, 4)).map((e) => (
                       <div key={e.id} className="relative">
                         <span className="absolute -left-[25px] top-1.5 h-2 w-2 rounded-full border border-accent bg-canvas" />
                         <p className="text-sm font-medium text-primary">{e.title}</p>
@@ -559,6 +710,15 @@ export default function PortfolioHomePage() {
                       </div>
                     ))}
                   </div>
+                  {experiences.length > 4 && (
+                    <button
+                      type="button"
+                      onClick={() => toggleCard("experience")}
+                      className="mt-4 font-mono text-xs text-accent hover:underline"
+                    >
+                      {expandedCards.experience ? "Show less" : `Show all (${experiences.length})`}
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -569,7 +729,7 @@ export default function PortfolioHomePage() {
                     <h3 className="text-sm font-semibold text-primary">Technical Skills</h3>
                   </div>
                   <div className="space-y-4">
-                    {skills.map((s) => (
+                    {(expandedCards.skills ? skills : skills.slice(0, 4)).map((s) => (
                       <div
                         key={s.id}
                         className="rounded-xl border border-white/[0.06] bg-canvas/60 px-4 py-3"
@@ -590,6 +750,15 @@ export default function PortfolioHomePage() {
                       </div>
                     ))}
                   </div>
+                  {skills.length > 4 && (
+                    <button
+                      type="button"
+                      onClick={() => toggleCard("skills")}
+                      className="mt-4 font-mono text-xs text-accent hover:underline"
+                    >
+                      {expandedCards.skills ? "Show less" : `Show all (${skills.length})`}
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -600,7 +769,7 @@ export default function PortfolioHomePage() {
                     <h3 className="text-sm font-semibold text-primary">Education</h3>
                   </div>
                   <div className="space-y-4">
-                    {education.map((ed) => (
+                    {(expandedCards.education ? education : education.slice(0, 4)).map((ed) => (
                       <div key={ed.id}>
                         <p className="text-sm font-medium text-primary">{ed.title}</p>
                         {ed.subtitle && (
@@ -618,6 +787,15 @@ export default function PortfolioHomePage() {
                       </div>
                     ))}
                   </div>
+                  {education.length > 4 && (
+                    <button
+                      type="button"
+                      onClick={() => toggleCard("education")}
+                      className="mt-4 font-mono text-xs text-accent hover:underline"
+                    >
+                      {expandedCards.education ? "Show less" : `Show all (${education.length})`}
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -628,24 +806,35 @@ export default function PortfolioHomePage() {
                     <h3 className="text-sm font-semibold text-primary">Achievements</h3>
                   </div>
                   <div className="space-y-4">
-                    {achievements.map((a) => (
-                      <div key={a.id}>
-                        <p className="text-sm font-medium text-primary">{a.title}</p>
-                        {a.subtitle && (
-                          <p className="mt-0.5 font-mono text-xs text-info">{a.subtitle}</p>
-                        )}
-                        {a.description && (
-                          <p className="mt-1 text-xs leading-relaxed text-muted">
-                            {renderInlineLinks(a.description)}
-                          </p>
-                        )}
-                        <EntryImageThumb
-                          entry={a}
-                          onOpen={(src, caption) => setLightbox({ src, caption })}
-                        />
-                      </div>
-                    ))}
+                    {(expandedCards.achievements ? achievements : achievements.slice(0, 4)).map(
+                      (a) => (
+                        <div key={a.id}>
+                          <p className="text-sm font-medium text-primary">{a.title}</p>
+                          {a.subtitle && (
+                            <p className="mt-0.5 font-mono text-xs text-info">{a.subtitle}</p>
+                          )}
+                          {a.description && (
+                            <p className="mt-1 text-xs leading-relaxed text-muted">
+                              {renderInlineLinks(a.description)}
+                            </p>
+                          )}
+                          <EntryImageThumb
+                            entry={a}
+                            onOpen={(src, caption) => setLightbox({ src, caption })}
+                          />
+                        </div>
+                      )
+                    )}
                   </div>
+                  {achievements.length > 4 && (
+                    <button
+                      type="button"
+                      onClick={() => toggleCard("achievements")}
+                      className="mt-4 font-mono text-xs text-accent hover:underline"
+                    >
+                      {expandedCards.achievements ? "Show less" : `Show all (${achievements.length})`}
+                    </button>
+                  )}
                 </div>
               )}
             </div>

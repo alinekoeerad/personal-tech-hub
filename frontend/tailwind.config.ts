@@ -25,6 +25,7 @@ const config: Config = {
       fontFamily: {
         sans: ["var(--font-inter)", "system-ui", "sans-serif"],
         mono: ["var(--font-jetbrains-mono)", "monospace"],
+        fa: ["var(--font-vazirmatn)", "var(--font-inter)", "system-ui", "sans-serif"],
       },
     },
   },
