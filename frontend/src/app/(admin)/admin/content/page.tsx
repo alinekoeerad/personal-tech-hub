@@ -88,7 +88,7 @@ export default function AdminContentCMSPage() {
   const [entryTitle, setEntryTitle] = useState("");
   const [entrySubtitle, setEntrySubtitle] = useState("");
   const [entryDesc, setEntryDesc] = useState("");
-  const [entrySortOrder, setEntrySortOrder] = useState<number>(10);
+  const [entrySortOrder, setEntrySortOrder] = useState<number>(0);
 
   // Inline entry editing state
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
@@ -689,7 +689,7 @@ export default function AdminContentCMSPage() {
               type="number"
               value={entrySortOrder}
               onChange={(e) => setEntrySortOrder(Number(e.target.value))}
-              placeholder="Sort Order (lower = first, e.g. 10)"
+              placeholder="Sort Order (auto by date for Exp/Edu)"
               className="input-field py-2 font-mono text-xs"
             />
             <input

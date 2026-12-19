@@ -20,28 +20,7 @@ SET title = TRIM(REGEXP_REPLACE(title, '\s*Subtitle\s*/\s*$', '', 'i')),
     updated_at = NOW()
 WHERE title ~* 'Subtitle\s*/\s*$';
 
--- 4. Fix reverse-chronological sort_order for experience and education
-UPDATE portfolio_entries
-SET sort_order = 10,
-    updated_at = NOW()
-WHERE entry_type = 'experience' AND title ILIKE '%Freelance%';
-
-UPDATE portfolio_entries
-SET sort_order = 20,
-    updated_at = NOW()
-WHERE entry_type = 'experience' AND (title ILIKE '%Intern%' OR subtitle ILIKE '%Iran Khodro%');
-
-UPDATE portfolio_entries
-SET sort_order = 10,
-    updated_at = NOW()
-WHERE entry_type = 'education' AND title ILIKE 'M.Sc.%';
-
-UPDATE portfolio_entries
-SET sort_order = 20,
-    updated_at = NOW()
-WHERE entry_type = 'education' AND title ILIKE 'B.Sc.%';
-
--- 5. Enrich LLM Applications Certification with Quera & full score
+-- 4. Enrich LLM Applications Certification with Quera & full score
 UPDATE portfolio_entries
 SET subtitle = CASE WHEN TRIM(subtitle) = '' THEN 'Quera · Full Score (100%)' ELSE subtitle END,
     description = CASE
@@ -52,21 +31,21 @@ SET subtitle = CASE WHEN TRIM(subtitle) = '' THEN 'Quera · Full Score (100%)' E
     updated_at = NOW()
 WHERE entry_type = 'achievement' AND title ILIKE '%LLM Applications Certification%';
 
--- 6. Linkify vakilkianersi.ir in experience description
+-- 5. Linkify vakilkianersi.ir in experience description
 UPDATE portfolio_entries
 SET description = REPLACE(description, 'vakilkianersi.ir', '[vakilkianersi.ir](https://vakilkianersi.ir)'),
     updated_at = NOW()
 WHERE description LIKE '%vakilkianersi.ir%'
   AND description NOT LIKE '%[vakilkianersi.ir]%';
 
--- 7. Populate tech_stack for devtwitter-ai if currently empty
+-- 6. Populate tech_stack for devtwitter-ai if currently empty
 UPDATE projects_services
 SET tech_stack = '["Python", "LLM", "Multimodal RAG", "Hybrid Search", "Reranking", "Telegram"]'::jsonb,
     updated_at = NOW()
 WHERE slug = 'devtwitter-ai'
   AND (tech_stack IS NULL OR tech_stack = '[]'::jsonb);
 
--- 8. Seed Autonomous RC Car and Baba Khorram Honey Store flagship projects
+-- 7. Seed Autonomous RC Car and Baba Khorram Honey Store flagship projects
 INSERT INTO projects_services (
     slug, name, description, type, access_mode, show_in_portfolio, github_url, tech_stack
 )
