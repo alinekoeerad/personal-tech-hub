@@ -15,11 +15,11 @@ import {
   ScrollText,
   Server,
   Settings,
-  ShieldCheck,
   Users,
   X,
 } from "lucide-react";
 import { apiFetch, AuthUser } from "@/lib/api";
+import { BrandLogo } from "@/components/ui/BrandLogo";
 import { CommandPalette } from "@/components/ui/CommandPalette";
 
 interface NavItem {
@@ -124,9 +124,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       <div>
         <div className="mb-6 flex items-center justify-between px-2 pt-1">
           <Link href="/admin" className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent">
-              <ShieldCheck className="h-4 w-4" />
-            </div>
+            <BrandLogo className="h-8 w-8 shrink-0" />
             <div>
               <p className="text-xs font-semibold tracking-tight text-primary">Personal Tech Hub</p>
               <p className="font-mono text-[10px] text-muted">Control Plane</p>

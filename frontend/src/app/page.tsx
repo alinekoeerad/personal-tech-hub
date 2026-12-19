@@ -20,6 +20,7 @@ import {
   Terminal,
   X,
 } from "lucide-react";
+import { BrandLogo } from "@/components/ui/BrandLogo";
 import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
 
 interface Profile {
@@ -243,9 +244,10 @@ export default function PortfolioHomePage() {
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-6">
           <a
             href="#"
-            className="font-mono text-sm font-medium tracking-tight text-primary transition hover:opacity-80"
+            className="inline-flex items-center gap-2.5 font-mono text-sm font-medium tracking-tight text-primary transition hover:opacity-80"
           >
-            {profile.full_name}
+            <BrandLogo className="h-7 w-7 shrink-0" />
+            <span>{profile.full_name}</span>
           </a>
 
           <nav className="flex items-center gap-5 text-xs font-medium text-muted sm:gap-6">
@@ -621,8 +623,8 @@ export default function PortfolioHomePage() {
           id="contact"
           className="mt-24 flex flex-col justify-between gap-4 border-t border-white/[0.07] pt-8 text-xs text-muted sm:flex-row sm:items-center"
         >
-          <div className="flex items-center gap-2 font-mono">
-            <Code2 className="h-4 w-4 text-accent" />
+          <div className="flex items-center gap-2.5 font-mono">
+            <BrandLogo className="h-5 w-5 shrink-0" />
             <span>
               &copy; {new Date().getFullYear()} {profile.full_name}
             </span>

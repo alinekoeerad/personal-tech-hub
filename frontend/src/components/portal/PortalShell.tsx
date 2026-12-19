@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import { Cpu, FolderLock, LogOut, UserCheck } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { BrandLogo } from "@/components/ui/BrandLogo";
 
 const portalTabs = [
   { label: "Apps", href: "/portal/apps", icon: Cpu },
@@ -26,8 +27,12 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
       <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-canvas/75 backdrop-blur-xl">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-6">
-            <Link href="/portal/apps" className="text-sm font-semibold tracking-tight text-primary">
-              Personal Tech Hub
+            <Link
+              href="/portal/apps"
+              className="inline-flex items-center gap-2.5 text-sm font-semibold tracking-tight text-primary"
+            >
+              <BrandLogo className="h-7 w-7 shrink-0" />
+              <span>Personal Tech Hub</span>
             </Link>
 
             <nav className="flex items-center gap-1 rounded-xl border border-white/[0.07] bg-surface/80 p-1">
