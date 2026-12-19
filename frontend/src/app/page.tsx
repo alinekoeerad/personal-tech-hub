@@ -1,24 +1,33 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import {
+  AlertCircle,
   ArrowUpRight,
   Award,
   Briefcase,
   Code2,
   Cpu,
   FileDown,
+  Globe,
   GraduationCap,
+  Linkedin,
+  Mail,
+  RefreshCw,
+  Send,
   Terminal,
   X,
 } from "lucide-react";
+import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
 
 interface Profile {
   full_name: string;
   headline: string;
+  hero_title?: string;
   bio_markdown: string;
+  has_avatar?: boolean;
   has_resume: boolean;
   social_links: Record<string, string>;
 }
@@ -29,6 +38,9 @@ interface Entry {
   title: string;
   subtitle: string;
   description: string;
+  sort_order?: number;
+  has_image?: boolean;
+  image_caption?: string;
 }
 
 interface MediaItem {
@@ -48,31 +60,160 @@ interface PublicProject {
 }
 
 const fallbackProfile: Profile = {
-  full_name: "Ali Nekoeerad",
+  full_name: "Ali Nekoee Rad",
   headline: "Software & AI Systems Engineer",
+  hero_title: "Building resilient backend infrastructure and agentic AI systems.",
   bio_markdown:
     "Designing resilient Go/Python backend systems, self-hosted container platforms, observability pipelines, and agentic AI workflows.",
+  has_avatar: false,
   has_resume: false,
   social_links: { github: "https://github.com/alinekoeerad" },
 };
+
+function renderInlineLinks(text: string) {
+  const regex = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
+  const parts: React.ReactNode[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = regex.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push(text.slice(lastIndex, match.index));
+    }
+    const label = match[1];
+    const url = match[2];
+    parts.push(
+      <a
+        key={`${url}-${match.index}`}
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-accent underline decoration-accent/40 underline-offset-4 transition hover:decoration-accent"
+      >
+        {label}
+      </a>
+    );
+    lastIndex = match.index + match[0].length;
+  }
+
+  if (lastIndex < text.length) {
+    parts.push(text.slice(lastIndex));
+  }
+
+  return parts.length > 0 ? (
+    <>
+      {parts.map((part, idx) => (
+        <Fragment key={idx}>{part}</Fragment>
+      ))}
+    </>
+  ) : (
+    text
+  );
+}
+
+interface SocialItem {
+  key: string;
+  label: string;
+  href: string;
+  external: boolean;
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+function getSocialItems(socialLinks: Record<string, string> | undefined): SocialItem[] {
+  if (!socialLinks) return [];
+  const items: SocialItem[] = [];
+  const github = socialLinks.github?.trim();
+  const linkedin = socialLinks.linkedin?.trim();
+  const email = socialLinks.email?.trim();
+  const telegram = socialLinks.telegram?.trim();
+  const website = socialLinks.website?.trim();
+
+  if (github) {
+    items.push({ key: "github", label: "GitHub", href: github, external: true, icon: Code2 });
+  }
+  if (linkedin) {
+    items.push({
+      key: "linkedin",
+      label: "LinkedIn",
+      href: linkedin,
+      external: true,
+      icon: Linkedin,
+    });
+  }
+  if (email) {
+    const mailHref = email.startsWith("mailto:") ? email : `mailto:${email}`;
+    items.push({ key: "email", label: email.replace(/^mailto:/i, ""), href: mailHref, external: false, icon: Mail });
+  }
+  if (telegram) {
+    items.push({ key: "telegram", label: "Telegram", href: telegram, external: true, icon: Send });
+  }
+  if (website) {
+    items.push({ key: "website", label: "Website", href: website, external: true, icon: Globe });
+  }
+  return items;
+}
+
+function EntryImageThumb({
+  entry,
+  onOpen,
+}: {
+  entry: Entry;
+  onOpen: (src: string, caption: string) => void;
+}) {
+  if (!entry.has_image) return null;
+  const src = `/api/v1/public/entries/${entry.id}/image`;
+  const caption = entry.image_caption || entry.title;
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(src, caption)}
+      className="group/img mt-2.5 block overflow-hidden rounded-xl border border-white/10 bg-canvas/80 text-left transition hover:border-white/25"
+    >
+      <img
+        src={src}
+        alt={caption}
+        loading="lazy"
+        className="max-h-36 w-full object-cover transition duration-300 group-hover/img:scale-[1.02]"
+      />
+      {entry.image_caption && (
+        <span className="block px-2.5 py-1.5 font-mono text-[11px] text-muted">
+          {entry.image_caption}
+        </span>
+      )}
+    </button>
+  );
+}
 
 export default function PortfolioHomePage() {
   const [profile, setProfile] = useState<Profile>(fallbackProfile);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [projects, setProjects] = useState<PublicProject[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [lightbox, setLightbox] = useState<{ src: string; caption: string } | null>(null);
 
-  useEffect(() => {
-    fetch("/api/v1/public/portfolio")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!data) return;
-        if (data.profile) setProfile(data.profile);
-        if (data.entries) setEntries(data.entries);
-        if (data.projects) setProjects(data.projects);
-      })
-      .catch(() => {});
+  const fetchPortfolio = useCallback(async () => {
+    setLoading(true);
+    setLoadError(false);
+    try {
+      const res = await fetch("/api/v1/public/portfolio");
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      if (data.profile) setProfile(data.profile);
+      if (data.entries) setEntries(data.entries);
+      if (data.projects) setProjects(data.projects);
+    } catch {
+      setLoadError(true);
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    fetchPortfolio();
+  }, [fetchPortfolio]);
 
   useEffect(() => {
     if (!lightbox) return;
@@ -87,6 +228,14 @@ export default function PortfolioHomePage() {
   const skills = entries.filter((e) => e.entry_type === "skill");
   const education = entries.filter((e) => e.entry_type === "education");
   const achievements = entries.filter((e) => e.entry_type === "achievement");
+  const socialItems = getSocialItems(profile.social_links);
+
+  const projectsGridClass =
+    projects.length === 1
+      ? "grid gap-6 grid-cols-1"
+      : projects.length === 3
+        ? "grid gap-6 grid-cols-1 md:grid-cols-2 lg:grid-cols-3"
+        : "grid gap-6 grid-cols-1 md:grid-cols-2";
 
   return (
     <div className="min-h-screen bg-canvas text-primary">
@@ -99,18 +248,23 @@ export default function PortfolioHomePage() {
             {profile.full_name}
           </a>
 
-          <nav className="flex items-center gap-6 text-xs font-medium text-muted">
+          <nav className="flex items-center gap-5 text-xs font-medium text-muted sm:gap-6">
             <a href="#projects" className="transition hover:text-primary">
               Projects
             </a>
             <a href="#experience" className="transition hover:text-primary">
               Experience
             </a>
+            {socialItems.length > 0 && (
+              <a href="#contact" className="transition hover:text-primary">
+                Contact
+              </a>
+            )}
             {profile.has_resume && (
               <a
                 href="/api/v1/public/resume"
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="btn-press inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3.5 py-1.5 text-xs font-medium text-primary hover:bg-white/[0.1]"
               >
                 <FileDown className="h-3.5 w-3.5 text-accent" />
@@ -122,24 +276,84 @@ export default function PortfolioHomePage() {
       </header>
 
       <main className="mx-auto flex max-w-5xl flex-col px-6 pb-20 pt-16 sm:pt-24">
+        {loadError && (
+          <div className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warning/30 bg-warning/10 px-4 py-3 text-xs text-primary">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 text-warning" />
+              <span>Could not load live portfolio data. Showing cached defaults.</span>
+            </div>
+            <button
+              type="button"
+              onClick={fetchPortfolio}
+              className="btn-press inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.06] px-3 py-1.5 font-mono text-xs hover:bg-white/[0.12]"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>Retry</span>
+            </button>
+          </div>
+        )}
+
         <motion.section
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ type: "spring", duration: 0.45, bounce: 0 }}
           className="max-w-3xl space-y-6"
         >
-          <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 font-mono text-xs text-muted">
-            <Terminal className="h-3.5 w-3.5 text-accent" />
-            <span>{profile.headline}</span>
+          <div className="flex flex-wrap items-center gap-4">
+            {profile.has_avatar && (
+              <button
+                type="button"
+                onClick={() =>
+                  setLightbox({
+                    src: "/api/v1/public/avatar",
+                    caption: profile.full_name,
+                  })
+                }
+                className="group relative h-16 w-16 shrink-0 overflow-hidden rounded-2xl border border-white/15 bg-surface transition hover:border-accent/60"
+                aria-label={`View ${profile.full_name} photo`}
+              >
+                <img
+                  src="/api/v1/public/avatar"
+                  alt={profile.full_name}
+                  className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                />
+              </button>
+            )}
+
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 font-mono text-xs text-muted">
+              <Terminal className="h-3.5 w-3.5 text-accent" />
+              <span>{profile.headline}</span>
+            </div>
           </div>
 
           <h1 className="text-4xl font-semibold leading-[1.08] tracking-[-0.03em] text-primary sm:text-5xl lg:text-6xl">
-            Building resilient backend infrastructure and agentic AI systems.
+            {profile.hero_title ||
+              "Building resilient backend infrastructure and agentic AI systems."}
           </h1>
 
-          <p className="max-w-2xl text-base leading-relaxed text-muted sm:text-lg">
-            {profile.bio_markdown}
-          </p>
+          <div className="max-w-2xl text-base leading-relaxed text-muted sm:text-lg [&_p]:text-base [&_p]:leading-relaxed [&_p]:text-muted sm:[&_p]:text-lg">
+            <MarkdownRenderer content={profile.bio_markdown} />
+          </div>
+
+          {socialItems.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              {socialItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <a
+                    key={item.key}
+                    href={item.href}
+                    target={item.external ? "_blank" : undefined}
+                    rel={item.external ? "noopener noreferrer" : undefined}
+                    className="btn-press inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 font-mono text-xs text-muted transition hover:border-white/20 hover:text-primary"
+                  >
+                    <Icon className="h-3.5 w-3.5 text-accent" />
+                    <span>{item.label}</span>
+                  </a>
+                );
+              })}
+            </div>
+          )}
         </motion.section>
 
         <section id="projects" className="mt-24 space-y-8 scroll-mt-24">
@@ -152,104 +366,122 @@ export default function PortfolioHomePage() {
             </div>
           </div>
 
-          {projects.length === 0 ? (
+          {loading && projects.length === 0 ? (
+            <div className="grid gap-6 md:grid-cols-2">
+              <div className="glass-card h-56 animate-pulse rounded-2xl p-6" />
+              <div className="glass-card h-56 animate-pulse rounded-2xl p-6" />
+            </div>
+          ) : projects.length === 0 ? (
             <div className="glass-card rounded-2xl p-8 text-sm text-muted">
               Selected engineering case studies will appear here shortly.
             </div>
           ) : (
-            <div className="grid gap-6 md:grid-cols-2">
-              {projects.map((project) => (
-                <article
-                  key={project.id}
-                  className="glass-card group flex flex-col justify-between rounded-2xl p-6"
-                >
-                  <div>
-                    <div className="mb-5 flex items-center justify-between">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-canvas/80">
-                        <Cpu className="h-4 w-4 text-accent" />
+            <div className={projectsGridClass}>
+              {projects.map((project) => {
+                const previewMedia = project.media.slice(0, 1);
+                const extraMediaCount = Math.max(0, project.media.length - 1);
+                return (
+                  <article
+                    key={project.id}
+                    className="glass-card group flex flex-col justify-between rounded-2xl p-6"
+                  >
+                    <div>
+                      <div className="mb-5 flex items-center justify-between">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-canvas/80">
+                          <Cpu className="h-4 w-4 text-accent" />
+                        </div>
+                        {project.github_url && (
+                          <a
+                            href={project.github_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="btn-press inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 font-mono text-xs text-muted hover:border-white/20 hover:text-primary"
+                          >
+                            <span>GitHub</span>
+                            <ArrowUpRight className="h-3.5 w-3.5" />
+                          </a>
+                        )}
                       </div>
-                      {project.github_url && (
-                        <a
-                          href={project.github_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="btn-press inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 font-mono text-xs text-muted hover:border-white/20 hover:text-primary"
-                        >
-                          <span>GitHub</span>
-                          <ArrowUpRight className="h-3.5 w-3.5" />
-                        </a>
+
+                      <Link
+                        href={`/projects/${project.slug}`}
+                        className="block text-lg font-semibold tracking-tight text-primary transition hover:text-accent"
+                      >
+                        {project.name}
+                      </Link>
+                      <p className="mt-2 text-sm leading-relaxed text-muted">
+                        {project.description}
+                      </p>
+
+                      {previewMedia.length > 0 && (
+                        <div className="mt-5 space-y-2">
+                          {previewMedia.map((m) =>
+                            m.media_type === "video" ? (
+                              <video
+                                key={m.id}
+                                controls
+                                className="w-full rounded-xl border border-white/10 bg-canvas"
+                                src={`/api/v1/public/media/${m.id}`}
+                              />
+                            ) : (
+                              <button
+                                key={m.id}
+                                type="button"
+                                onClick={() =>
+                                  setLightbox({
+                                    src: `/api/v1/public/media/${m.id}`,
+                                    caption: m.caption || project.name,
+                                  })
+                                }
+                                className="block w-full overflow-hidden rounded-xl border border-white/10 bg-canvas text-left transition hover:border-white/25"
+                              >
+                                <img
+                                  src={`/api/v1/public/media/${m.id}`}
+                                  alt={m.caption || project.name}
+                                  loading="lazy"
+                                  className="max-h-56 w-full object-cover transition duration-300 group-hover:scale-[1.01]"
+                                />
+                              </button>
+                            )
+                          )}
+                          {extraMediaCount > 0 && (
+                            <Link
+                              href={`/projects/${project.slug}`}
+                              className="inline-block font-mono text-[11px] text-muted transition hover:text-accent"
+                            >
+                              +{extraMediaCount} more in case study
+                            </Link>
+                          )}
+                        </div>
                       )}
                     </div>
 
-                    <Link
-                      href={`/projects/${project.slug}`}
-                      className="block text-lg font-semibold tracking-tight text-primary transition hover:text-accent"
-                    >
-                      {project.name}
-                    </Link>
-                    <p className="mt-2 text-sm leading-relaxed text-muted">
-                      {project.description}
-                    </p>
-
-                    {project.media.length > 0 && (
-                      <div className="mt-5 space-y-3">
-                        {project.media.map((m) =>
-                          m.media_type === "video" ? (
-                            <video
-                              key={m.id}
-                              controls
-                              className="w-full rounded-xl border border-white/10 bg-canvas"
-                              src={`/api/v1/public/media/${m.id}`}
-                            />
-                          ) : (
-                            <button
-                              key={m.id}
-                              type="button"
-                              onClick={() =>
-                                setLightbox({
-                                  src: `/api/v1/public/media/${m.id}`,
-                                  caption: m.caption || project.name,
-                                })
-                              }
-                              className="block w-full overflow-hidden rounded-xl border border-white/10 bg-canvas text-left transition hover:border-white/25"
+                    <div className="mt-6 flex flex-wrap items-center justify-between gap-3 pt-2">
+                      {project.tech_stack.length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {project.tech_stack.map((tech) => (
+                            <span
+                              key={tech}
+                              className="rounded-lg border border-white/[0.08] bg-canvas/80 px-2.5 py-1 font-mono text-[11px] text-muted"
                             >
-                              <img
-                                src={`/api/v1/public/media/${m.id}`}
-                                alt={m.caption || project.name}
-                                className="max-h-60 w-full object-cover transition duration-300 group-hover:scale-[1.01]"
-                              />
-                            </button>
-                          )
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="mt-6 flex flex-wrap items-center justify-between gap-3 pt-2">
-                    {project.tech_stack.length > 0 ? (
-                      <div className="flex flex-wrap gap-1.5">
-                        {project.tech_stack.map((tech) => (
-                          <span
-                            key={tech}
-                            className="rounded-lg border border-white/[0.08] bg-canvas/80 px-2.5 py-1 font-mono text-[11px] text-muted"
-                          >
-                            {tech}
-                          </span>
-                        ))}
-                      </div>
-                    ) : (
-                      <span />
-                    )}
-                    <Link
-                      href={`/projects/${project.slug}`}
-                      className="inline-flex items-center gap-1 font-mono text-xs text-accent hover:underline"
-                    >
-                      <span>Case Study</span>
-                      <ArrowUpRight className="h-3.5 w-3.5" />
-                    </Link>
-                  </div>
-                </article>
-              ))}
+                              {tech}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <span />
+                      )}
+                      <Link
+                        href={`/projects/${project.slug}`}
+                        className="inline-flex items-center gap-1 font-mono text-xs text-accent hover:underline"
+                      >
+                        <span>Case Study</span>
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </Link>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           )}
         </section>
@@ -277,10 +509,18 @@ export default function PortfolioHomePage() {
                       <div key={e.id} className="relative">
                         <span className="absolute -left-[25px] top-1.5 h-2 w-2 rounded-full border border-accent bg-canvas" />
                         <p className="text-sm font-medium text-primary">{e.title}</p>
-                        <p className="mt-0.5 font-mono text-xs text-info">{e.subtitle}</p>
-                        <p className="mt-1.5 text-xs leading-relaxed text-muted">
-                          {e.description}
-                        </p>
+                        {e.subtitle && (
+                          <p className="mt-0.5 font-mono text-xs text-info">{e.subtitle}</p>
+                        )}
+                        {e.description && (
+                          <p className="mt-1.5 text-xs leading-relaxed text-muted">
+                            {renderInlineLinks(e.description)}
+                          </p>
+                        )}
+                        <EntryImageThumb
+                          entry={e}
+                          onOpen={(src, caption) => setLightbox({ src, caption })}
+                        />
                       </div>
                     ))}
                   </div>
@@ -300,9 +540,18 @@ export default function PortfolioHomePage() {
                         className="rounded-xl border border-white/[0.06] bg-canvas/60 px-4 py-3"
                       >
                         <p className="text-xs font-semibold text-primary">{s.title}</p>
-                        <p className="mt-1 font-mono text-xs leading-relaxed text-muted">
-                          {s.description}
-                        </p>
+                        {s.subtitle && (
+                          <p className="mt-0.5 font-mono text-[11px] text-info">{s.subtitle}</p>
+                        )}
+                        {s.description && (
+                          <p className="mt-1 font-mono text-xs leading-relaxed text-muted">
+                            {renderInlineLinks(s.description)}
+                          </p>
+                        )}
+                        <EntryImageThumb
+                          entry={s}
+                          onOpen={(src, caption) => setLightbox({ src, caption })}
+                        />
                       </div>
                     ))}
                   </div>
@@ -319,10 +568,18 @@ export default function PortfolioHomePage() {
                     {education.map((ed) => (
                       <div key={ed.id}>
                         <p className="text-sm font-medium text-primary">{ed.title}</p>
-                        <p className="mt-0.5 font-mono text-xs text-muted">{ed.subtitle}</p>
-                        {ed.description && (
-                          <p className="mt-1 text-xs text-muted">{ed.description}</p>
+                        {ed.subtitle && (
+                          <p className="mt-0.5 font-mono text-xs text-muted">{ed.subtitle}</p>
                         )}
+                        {ed.description && (
+                          <p className="mt-1 text-xs leading-relaxed text-muted">
+                            {renderInlineLinks(ed.description)}
+                          </p>
+                        )}
+                        <EntryImageThumb
+                          entry={ed}
+                          onOpen={(src, caption) => setLightbox({ src, caption })}
+                        />
                       </div>
                     ))}
                   </div>
@@ -339,7 +596,18 @@ export default function PortfolioHomePage() {
                     {achievements.map((a) => (
                       <div key={a.id}>
                         <p className="text-sm font-medium text-primary">{a.title}</p>
-                        <p className="mt-1 text-xs leading-relaxed text-muted">{a.description}</p>
+                        {a.subtitle && (
+                          <p className="mt-0.5 font-mono text-xs text-info">{a.subtitle}</p>
+                        )}
+                        {a.description && (
+                          <p className="mt-1 text-xs leading-relaxed text-muted">
+                            {renderInlineLinks(a.description)}
+                          </p>
+                        )}
+                        <EntryImageThumb
+                          entry={a}
+                          onOpen={(src, caption) => setLightbox({ src, caption })}
+                        />
                       </div>
                     ))}
                   </div>
@@ -349,21 +617,35 @@ export default function PortfolioHomePage() {
           </section>
         )}
 
-        <footer className="mt-24 flex items-center justify-between border-t border-white/[0.07] pt-8 text-xs text-muted">
+        <footer
+          id="contact"
+          className="mt-24 flex flex-col justify-between gap-4 border-t border-white/[0.07] pt-8 text-xs text-muted sm:flex-row sm:items-center"
+        >
           <div className="flex items-center gap-2 font-mono">
             <Code2 className="h-4 w-4 text-accent" />
-            <span>{profile.full_name}</span>
+            <span>
+              &copy; {new Date().getFullYear()} {profile.full_name}
+            </span>
           </div>
-          {profile.social_links?.github && (
-            <a
-              href={profile.social_links.github}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 font-mono transition hover:text-primary"
-            >
-              <span>GitHub</span>
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </a>
+          {socialItems.length > 0 && (
+            <div className="flex flex-wrap items-center gap-4">
+              {socialItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <a
+                    key={item.key}
+                    href={item.href}
+                    target={item.external ? "_blank" : undefined}
+                    rel={item.external ? "noopener noreferrer" : undefined}
+                    className="inline-flex items-center gap-1.5 font-mono transition hover:text-primary"
+                  >
+                    <Icon className="h-3.5 w-3.5 text-accent" />
+                    <span>{item.label}</span>
+                    {item.external && <ArrowUpRight className="h-3 w-3" />}
+                  </a>
+                );
+              })}
+            </div>
           )}
         </footer>
       </main>

@@ -24,19 +24,23 @@ import (
 type Profile struct {
 	FullName    string            `json:"full_name"`
 	Headline    string            `json:"headline"`
+	HeroTitle   string            `json:"hero_title"`
 	BioMarkdown string            `json:"bio_markdown"`
+	HasAvatar   bool              `json:"has_avatar"`
 	HasResume   bool              `json:"has_resume"`
 	SocialLinks map[string]string `json:"social_links"`
 }
 
 // Entry represents an experience, education, skill, or achievement item.
 type Entry struct {
-	ID          string `json:"id"`
-	EntryType   string `json:"entry_type"`
-	Title       string `json:"title"`
-	Subtitle    string `json:"subtitle"`
-	Description string `json:"description"`
-	SortOrder   int    `json:"sort_order"`
+	ID           string `json:"id"`
+	EntryType    string `json:"entry_type"`
+	Title        string `json:"title"`
+	Subtitle     string `json:"subtitle"`
+	Description  string `json:"description"`
+	SortOrder    int    `json:"sort_order"`
+	HasImage     bool   `json:"has_image"`
+	ImageCaption string `json:"image_caption"`
 }
 
 // MediaItem represents an uploaded screenshot or demo video for a showcase project.
@@ -85,18 +89,19 @@ func NewHandler(pool *pgxpool.Pool, storage *storage.Client, cfg config.Config, 
 // HandlePublicPortfolio returns public profile, entries, and showcase projects (Stealth Showcase).
 func (h *Handler) HandlePublicPortfolio(w http.ResponseWriter, r *http.Request) {
 	var prof Profile
-	var resumeKey string
+	var avatarKey, resumeKey string
 	var socialRaw []byte
 
 	err := h.pool.QueryRow(r.Context(), `
-		SELECT full_name, headline, bio_markdown, resume_pdf_s3_key, social_links
+		SELECT full_name, headline, hero_title, bio_markdown, avatar_s3_key, resume_pdf_s3_key, social_links
 		FROM portfolio_profile
 		LIMIT 1
-	`).Scan(&prof.FullName, &prof.Headline, &prof.BioMarkdown, &resumeKey, &socialRaw)
+	`).Scan(&prof.FullName, &prof.Headline, &prof.HeroTitle, &prof.BioMarkdown, &avatarKey, &resumeKey, &socialRaw)
 	if err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, "failed to load portfolio profile")
 		return
 	}
+	prof.HasAvatar = avatarKey != ""
 	prof.HasResume = resumeKey != ""
 	_ = json.Unmarshal(socialRaw, &prof.SocialLinks)
 	if prof.SocialLinks == nil {
@@ -105,7 +110,7 @@ func (h *Handler) HandlePublicPortfolio(w http.ResponseWriter, r *http.Request) 
 
 	entries := make([]Entry, 0)
 	eRows, err := h.pool.Query(r.Context(), `
-		SELECT id::text, entry_type, title, subtitle, description, sort_order
+		SELECT id::text, entry_type, title, subtitle, description, sort_order, image_s3_key, image_caption
 		FROM portfolio_entries
 		ORDER BY entry_type ASC, sort_order ASC, updated_at DESC
 	`)
@@ -113,7 +118,9 @@ func (h *Handler) HandlePublicPortfolio(w http.ResponseWriter, r *http.Request) 
 		defer eRows.Close()
 		for eRows.Next() {
 			var e Entry
-			if eRows.Scan(&e.ID, &e.EntryType, &e.Title, &e.Subtitle, &e.Description, &e.SortOrder) == nil {
+			var imageKey string
+			if eRows.Scan(&e.ID, &e.EntryType, &e.Title, &e.Subtitle, &e.Description, &e.SortOrder, &imageKey, &e.ImageCaption) == nil {
+				e.HasImage = imageKey != ""
 				entries = append(entries, e)
 			}
 		}
@@ -235,8 +242,8 @@ func (h *Handler) HandleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 
 	if _, err := h.pool.Exec(r.Context(), `
 		UPDATE portfolio_profile
-		SET full_name = $1, headline = $2, bio_markdown = $3, social_links = $4, updated_at = NOW()
-	`, strings.TrimSpace(req.FullName), strings.TrimSpace(req.Headline), req.BioMarkdown, socialJSON); err != nil {
+		SET full_name = $1, headline = $2, hero_title = $3, bio_markdown = $4, social_links = $5, updated_at = NOW()
+	`, strings.TrimSpace(req.FullName), strings.TrimSpace(req.Headline), strings.TrimSpace(req.HeroTitle), req.BioMarkdown, socialJSON); err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, "failed to update profile")
 		return
 	}
@@ -249,6 +256,109 @@ func (h *Handler) HandleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 	})
 
 	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "updated"})
+}
+
+// HandlePublicAvatar streams the uploaded profile avatar from S3/Silo.
+func (h *Handler) HandlePublicAvatar(w http.ResponseWriter, r *http.Request) {
+	if h.storage == nil {
+		httpx.WriteError(w, http.StatusServiceUnavailable, "object storage unavailable")
+		return
+	}
+	var key, mimeType string
+	if err := h.pool.QueryRow(r.Context(), `SELECT avatar_s3_key, avatar_mime_type FROM portfolio_profile LIMIT 1`).Scan(&key, &mimeType); err != nil || key == "" {
+		httpx.WriteError(w, http.StatusNotFound, "avatar not uploaded yet")
+		return
+	}
+	obj, err := h.storage.GetObject(r.Context(), key)
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "failed to open avatar")
+		return
+	}
+	defer func() { _ = obj.Close() }()
+
+	if mimeType == "" {
+		mimeType = "image/jpeg"
+	}
+	w.Header().Set("Content-Type", mimeType)
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	_, _ = io.Copy(w, obj)
+}
+
+// HandleUploadAvatar uploads or replaces the public profile avatar in S3/Silo.
+func (h *Handler) HandleUploadAvatar(w http.ResponseWriter, r *http.Request) {
+	if h.storage == nil {
+		httpx.WriteError(w, http.StatusServiceUnavailable, "object storage unavailable")
+		return
+	}
+	actor, _ := auth.CurrentUser(r.Context())
+	if err := r.ParseMultipartForm(10 << 20); err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid upload")
+		return
+	}
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "file is required")
+		return
+	}
+	defer func() { _ = file.Close() }()
+
+	mimeType := header.Header.Get("Content-Type")
+	if !strings.HasPrefix(mimeType, "image/") {
+		httpx.WriteError(w, http.StatusBadRequest, "only image files are allowed")
+		return
+	}
+
+	var prevKey string
+	_ = h.pool.QueryRow(r.Context(), `SELECT avatar_s3_key FROM portfolio_profile LIMIT 1`).Scan(&prevKey)
+
+	s3Key := fmt.Sprintf("portfolio/avatar-%d-%s", time.Now().UTC().Unix(), filepath.Base(header.Filename))
+	if err := h.storage.PutObject(r.Context(), s3Key, file, header.Size, mimeType); err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "failed to upload avatar")
+		return
+	}
+
+	if _, err := h.pool.Exec(r.Context(), `UPDATE portfolio_profile SET avatar_s3_key = $1, avatar_mime_type = $2, updated_at = NOW()`, s3Key, mimeType); err != nil {
+		_ = h.storage.DeleteObject(r.Context(), s3Key)
+		httpx.WriteError(w, http.StatusInternalServerError, "failed to save avatar key")
+		return
+	}
+
+	if prevKey != "" && prevKey != s3Key {
+		_ = h.storage.DeleteObject(r.Context(), prevKey)
+	}
+
+	audit.Record(r.Context(), h.pool, h.logger, audit.Entry{
+		ActorUserID: &actor.ID,
+		ActorType:   "admin",
+		Action:      "PORTFOLIO_AVATAR_UPDATED",
+		IPAddress:   httpx.ClientIP(r),
+	})
+
+	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "uploaded"})
+}
+
+// HandleDeleteAvatar clears the profile avatar and removes it from S3/Silo.
+func (h *Handler) HandleDeleteAvatar(w http.ResponseWriter, r *http.Request) {
+	actor, _ := auth.CurrentUser(r.Context())
+	var prevKey string
+	_ = h.pool.QueryRow(r.Context(), `SELECT avatar_s3_key FROM portfolio_profile LIMIT 1`).Scan(&prevKey)
+
+	if _, err := h.pool.Exec(r.Context(), `UPDATE portfolio_profile SET avatar_s3_key = '', avatar_mime_type = '', updated_at = NOW()`); err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "failed to clear avatar")
+		return
+	}
+	if prevKey != "" && h.storage != nil {
+		_ = h.storage.DeleteObject(r.Context(), prevKey)
+	}
+
+	audit.Record(r.Context(), h.pool, h.logger, audit.Entry{
+		ActorUserID: &actor.ID,
+		ActorType:   "admin",
+		Action:      "PORTFOLIO_AVATAR_DELETED",
+		IPAddress:   httpx.ClientIP(r),
+	})
+
+	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
 
 // HandleUploadResume uploads or replaces the public Resume PDF in S3/Silo.
@@ -310,10 +420,137 @@ func (h *Handler) HandleCreateEntry(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusCreated, map[string]string{"id": id})
 }
 
+// HandleUpdateEntry updates an existing portfolio entry.
+func (h *Handler) HandleUpdateEntry(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var req Entry
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	tag, err := h.pool.Exec(r.Context(), `
+		UPDATE portfolio_entries
+		SET entry_type = $1, title = $2, subtitle = $3, description = $4, sort_order = $5, updated_at = NOW()
+		WHERE id = $6
+	`, req.EntryType, strings.TrimSpace(req.Title), strings.TrimSpace(req.Subtitle), req.Description, req.SortOrder, id)
+	if err != nil || tag.RowsAffected() == 0 {
+		httpx.WriteError(w, http.StatusBadRequest, "failed to update entry")
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "updated"})
+}
+
 // HandleDeleteEntry deletes a portfolio entry.
 func (h *Handler) HandleDeleteEntry(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	_, _ = h.pool.Exec(r.Context(), `DELETE FROM portfolio_entries WHERE id = $1`, id)
+	var imageKey string
+	if err := h.pool.QueryRow(r.Context(), `DELETE FROM portfolio_entries WHERE id = $1 RETURNING image_s3_key`, id).Scan(&imageKey); err == nil {
+		if imageKey != "" && h.storage != nil {
+			_ = h.storage.DeleteObject(r.Context(), imageKey)
+		}
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+}
+
+// HandlePublicEntryImage streams an entry's attached image (e.g. certificate or photo) from S3/Silo.
+func (h *Handler) HandlePublicEntryImage(w http.ResponseWriter, r *http.Request) {
+	if h.storage == nil {
+		httpx.WriteError(w, http.StatusServiceUnavailable, "object storage unavailable")
+		return
+	}
+	id := r.PathValue("id")
+	var s3Key, mimeType string
+	if err := h.pool.QueryRow(r.Context(), `SELECT image_s3_key, image_mime_type FROM portfolio_entries WHERE id = $1`, id).Scan(&s3Key, &mimeType); err != nil || s3Key == "" {
+		httpx.WriteError(w, http.StatusNotFound, "entry image not found")
+		return
+	}
+	obj, err := h.storage.GetObject(r.Context(), s3Key)
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "failed to open entry image")
+		return
+	}
+	defer func() { _ = obj.Close() }()
+
+	if mimeType == "" {
+		mimeType = "image/jpeg"
+	}
+	w.Header().Set("Content-Type", mimeType)
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	_, _ = io.Copy(w, obj)
+}
+
+// HandleUploadEntryImage uploads or replaces an image for a portfolio entry.
+func (h *Handler) HandleUploadEntryImage(w http.ResponseWriter, r *http.Request) {
+	if h.storage == nil {
+		httpx.WriteError(w, http.StatusServiceUnavailable, "object storage unavailable")
+		return
+	}
+	id := r.PathValue("id")
+	if err := r.ParseMultipartForm(16 << 20); err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid upload")
+		return
+	}
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "file is required")
+		return
+	}
+	defer func() { _ = file.Close() }()
+
+	mimeType := header.Header.Get("Content-Type")
+	if !strings.HasPrefix(mimeType, "image/") {
+		httpx.WriteError(w, http.StatusBadRequest, "only image files are allowed")
+		return
+	}
+
+	var prevKey string
+	if err := h.pool.QueryRow(r.Context(), `SELECT image_s3_key FROM portfolio_entries WHERE id = $1`, id).Scan(&prevKey); err != nil {
+		httpx.WriteError(w, http.StatusNotFound, "entry not found")
+		return
+	}
+
+	tok, _ := crypto.GenerateToken(8)
+	s3Key := fmt.Sprintf("portfolio/entries/%s-%s-%s", id, tok, filepath.Base(header.Filename))
+	if err := h.storage.PutObject(r.Context(), s3Key, file, header.Size, mimeType); err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "failed to upload entry image")
+		return
+	}
+
+	caption := strings.TrimSpace(r.FormValue("caption"))
+	if _, err := h.pool.Exec(r.Context(), `
+		UPDATE portfolio_entries
+		SET image_s3_key = $1, image_mime_type = $2, image_caption = $3, updated_at = NOW()
+		WHERE id = $4
+	`, s3Key, mimeType, caption, id); err != nil {
+		_ = h.storage.DeleteObject(r.Context(), s3Key)
+		httpx.WriteError(w, http.StatusInternalServerError, "failed to save entry image")
+		return
+	}
+
+	if prevKey != "" && prevKey != s3Key {
+		_ = h.storage.DeleteObject(r.Context(), prevKey)
+	}
+
+	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "uploaded"})
+}
+
+// HandleDeleteEntryImage removes an image attached to a portfolio entry.
+func (h *Handler) HandleDeleteEntryImage(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var prevKey string
+	_ = h.pool.QueryRow(r.Context(), `SELECT image_s3_key FROM portfolio_entries WHERE id = $1`, id).Scan(&prevKey)
+
+	if _, err := h.pool.Exec(r.Context(), `
+		UPDATE portfolio_entries
+		SET image_s3_key = '', image_mime_type = '', image_caption = '', updated_at = NOW()
+		WHERE id = $1
+	`, id); err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "failed to remove entry image")
+		return
+	}
+	if prevKey != "" && h.storage != nil {
+		_ = h.storage.DeleteObject(r.Context(), prevKey)
+	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
 
