@@ -166,8 +166,12 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/v1/admin/services/{id}/redeploy", authHandler.RequireAdmin(hubHandler.HandleRedeploy))
 
 	portfolioHandler := portfolio.NewHandler(s.pool, s.storage, s.cfg, s.logger)
+	if s.tgBot != nil {
+		portfolioHandler.SetNotifier(s.tgBot)
+	}
 	s.mux.HandleFunc("GET /api/v1/public/portfolio", portfolioHandler.HandlePublicPortfolio)
 	s.mux.HandleFunc("GET /api/v1/public/projects/{slug}", portfolioHandler.HandlePublicProjectBySlug)
+	s.mux.HandleFunc("POST /api/v1/public/projects/{slug}/request-access", authLimiter.Middleware(portfolioHandler.HandlePublicCreateAccessRequest))
 	s.mux.HandleFunc("GET /api/v1/public/avatar", portfolioHandler.HandlePublicAvatar)
 	s.mux.HandleFunc("GET /api/v1/public/resume", portfolioHandler.HandlePublicResume)
 	s.mux.HandleFunc("GET /api/v1/public/media/{id}", portfolioHandler.HandlePublicMedia)
@@ -185,7 +189,11 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("PUT /api/v1/admin/content/projects/{id}", authHandler.RequireAdmin(portfolioHandler.HandleAdminUpdateProject))
 	s.mux.HandleFunc("POST /api/v1/admin/content/projects/{id}/import-github", authHandler.RequireAdmin(portfolioHandler.HandleAdminImportGitHub))
 	s.mux.HandleFunc("POST /api/v1/admin/content/projects/{serviceId}/media", authHandler.RequireAdmin(portfolioHandler.HandleUploadProjectMedia))
+	s.mux.HandleFunc("PATCH /api/v1/admin/content/media/{id}", authHandler.RequireAdmin(portfolioHandler.HandleUpdateMedia))
 	s.mux.HandleFunc("DELETE /api/v1/admin/content/media/{id}", authHandler.RequireAdmin(portfolioHandler.HandleDeleteMedia))
+	s.mux.HandleFunc("GET /api/v1/admin/access-requests", authHandler.RequireAdmin(portfolioHandler.HandleAdminListAccessRequests))
+	s.mux.HandleFunc("POST /api/v1/admin/access-requests/{id}/approve", authHandler.RequireAdmin(portfolioHandler.HandleAdminApproveAccessRequest))
+	s.mux.HandleFunc("POST /api/v1/admin/access-requests/{id}/reject", authHandler.RequireAdmin(portfolioHandler.HandleAdminRejectAccessRequest))
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {

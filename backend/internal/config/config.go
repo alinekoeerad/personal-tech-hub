@@ -26,9 +26,11 @@ type Config struct {
 	DockerProxyURL       string
 	PrometheusURL        string
 	GrafanaPublicURL     string
-	TelegramBotToken     string
-	TelegramAdminChatID  string
-	GithubToken          string
+	TelegramBotToken        string
+	TelegramAdminChatID     string
+	TelegramRequestsChatID  string
+	TelegramRequestsThreadID int
+	GithubToken             string
 
 	OffsiteBackupEnabled   bool
 	OffsiteBackupEndpoint  string
@@ -45,6 +47,11 @@ func Load() Config {
 	ttlHours, err := strconv.Atoi(getEnv("SESSION_TTL_HOURS", "24"))
 	if err != nil || ttlHours <= 0 {
 		ttlHours = 24
+	}
+
+	requestsThreadID, err := strconv.Atoi(getEnv("TELEGRAM_REQUESTS_THREAD_ID", "0"))
+	if err != nil || requestsThreadID < 0 {
+		requestsThreadID = 0
 	}
 
 	return Config{
@@ -67,9 +74,11 @@ func Load() Config {
 		DockerProxyURL:       getEnv("DOCKER_PROXY_URL", "http://docker-socket-proxy:2375"),
 		PrometheusURL:        getEnv("PROMETHEUS_URL", "http://prometheus:9090"),
 		GrafanaPublicURL:     getEnv("GRAFANA_PUBLIC_URL", "http://grafana.localhost"),
-		TelegramBotToken:     getEnv("TELEGRAM_BOT_TOKEN", ""),
-		TelegramAdminChatID:  getEnv("TELEGRAM_ADMIN_CHAT_ID", ""),
-		GithubToken:          getEnv("GITHUB_TOKEN", ""),
+		TelegramBotToken:         getEnv("TELEGRAM_BOT_TOKEN", ""),
+		TelegramAdminChatID:      getEnv("TELEGRAM_ADMIN_CHAT_ID", ""),
+		TelegramRequestsChatID:   getEnv("TELEGRAM_REQUESTS_CHAT_ID", ""),
+		TelegramRequestsThreadID: requestsThreadID,
+		GithubToken:              getEnv("GITHUB_TOKEN", ""),
 
 		OffsiteBackupEnabled:   getEnv("OFFSITE_BACKUP_ENABLED", "false") == "true",
 		OffsiteBackupEndpoint:  getEnv("OFFSITE_BACKUP_ENDPOINT", ""),

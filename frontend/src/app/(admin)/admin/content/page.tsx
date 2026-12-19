@@ -38,6 +38,7 @@ interface MediaItem {
   service_id: string;
   media_type: "image" | "video";
   caption: string;
+  sort_order: number;
 }
 
 interface AdminProject {
@@ -51,6 +52,10 @@ interface AdminProject {
   show_in_portfolio: boolean;
   tech_stack: string[];
   github_url: string;
+  live_url: string;
+  live_url_label: string;
+  allow_access_request: boolean;
+  access_request_label: string;
   media: MediaItem[];
 }
 
@@ -108,6 +113,10 @@ export default function AdminContentCMSPage() {
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [projDesc, setProjDesc] = useState("");
   const [projGithub, setProjGithub] = useState("");
+  const [projLiveUrl, setProjLiveUrl] = useState("");
+  const [projLiveLabel, setProjLiveLabel] = useState("Live Demo");
+  const [projAllowReq, setProjAllowReq] = useState(false);
+  const [projReqLabel, setProjReqLabel] = useState("Request Demo Access");
   const [projStack, setProjStack] = useState("");
   const [projShow, setProjShow] = useState(false);
   const [projMarkdown, setProjMarkdown] = useState("");
@@ -117,18 +126,29 @@ export default function AdminContentCMSPage() {
   const [importing, setImporting] = useState(false);
   const [savingProject, setSavingProject] = useState(false);
 
-  const [mediaFile, setMediaFile] = useState<File | null>(null);
+  const [mediaQueue, setMediaQueue] = useState<File[]>([]);
   const [mediaCaption, setMediaCaption] = useState("");
+  const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [mediaEdits, setMediaEdits] = useState<Record<string, { caption: string; sort_order: number }>>({});
 
   function syncFormFromProject(proj: AdminProject | undefined) {
     if (!proj) return;
     setProjDesc(proj.description || "");
     setProjGithub(proj.github_url || "");
+    setProjLiveUrl(proj.live_url || "");
+    setProjLiveLabel(proj.live_url_label || "Live Demo");
+    setProjAllowReq(Boolean(proj.allow_access_request));
+    setProjReqLabel(proj.access_request_label || "Request Demo Access");
     setProjStack((proj.tech_stack || []).join(", "));
     setProjShow(Boolean(proj.show_in_portfolio));
     setProjMarkdown(proj.content_markdown || "");
     setProjSource(proj.content_source || "manual");
     setProjSyncedAt(proj.github_synced_at);
+    const nextEdits: Record<string, { caption: string; sort_order: number }> = {};
+    for (const m of proj.media || []) {
+      nextEdits[m.id] = { caption: m.caption || "", sort_order: m.sort_order ?? 0 };
+    }
+    setMediaEdits(nextEdits);
   }
 
   async function loadAll(preserveSelectedId?: string) {
@@ -392,6 +412,10 @@ export default function AdminContentCMSPage() {
         body: JSON.stringify({
           description: projDesc,
           github_url: projGithub,
+          live_url: projLiveUrl,
+          live_url_label: projLiveLabel,
+          allow_access_request: projAllowReq,
+          access_request_label: projReqLabel,
           tech_stack: stackArr,
           content_markdown: projMarkdown,
           content_source: projSource,
@@ -409,23 +433,52 @@ export default function AdminContentCMSPage() {
 
   async function uploadMedia(e: FormEvent) {
     e.preventDefault();
-    if (!mediaFile || !selectedProjectId) return;
-    const form = new FormData();
-    form.append("file", mediaFile);
-    form.append("caption", mediaCaption);
-    const res = await fetch(`/api/v1/admin/content/projects/${selectedProjectId}/media`, {
-      method: "POST",
-      credentials: "include",
-      body: form,
-    });
-    if (!res.ok) {
-      toast.error("Media upload failed");
-      return;
+    if (mediaQueue.length === 0 || !selectedProjectId) return;
+    setUploadingMedia(true);
+    let uploaded = 0;
+    try {
+      for (const file of mediaQueue) {
+        const form = new FormData();
+        form.append("file", file);
+        form.append("caption", mediaQueue.length === 1 ? mediaCaption : "");
+        const res = await fetch(`/api/v1/admin/content/projects/${selectedProjectId}/media`, {
+          method: "POST",
+          credentials: "include",
+          body: form,
+        });
+        if (!res.ok) {
+          toast.error(`Upload failed for ${file.name}`);
+          break;
+        }
+        uploaded++;
+      }
+      if (uploaded > 0) {
+        setMediaQueue([]);
+        setMediaCaption("");
+        toast.success(`Uploaded ${uploaded} gallery item${uploaded > 1 ? "s" : ""}.`);
+        await loadAll(selectedProjectId);
+      }
+    } finally {
+      setUploadingMedia(false);
     }
-    setMediaFile(null);
-    setMediaCaption("");
-    toast.success("Project screenshot/video uploaded.");
-    await loadAll(selectedProjectId);
+  }
+
+  async function saveMediaMeta(mediaId: string) {
+    const edit = mediaEdits[mediaId];
+    if (!edit) return;
+    try {
+      await apiFetch(`/api/v1/admin/content/media/${mediaId}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          caption: edit.caption,
+          sort_order: Number(edit.sort_order) || 0,
+        }),
+      });
+      toast.success("Gallery item updated.");
+      await loadAll(selectedProjectId);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to update media item");
+    }
   }
 
   async function deleteMedia(mediaId: string) {
@@ -963,6 +1016,56 @@ export default function AdminContentCMSPage() {
                 />
               </div>
 
+              <div className="grid gap-4 rounded-xl border border-border bg-canvas/50 p-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-muted">
+                    Live Website / Demo URL (optional)
+                  </label>
+                  <input
+                    type="url"
+                    value={projLiveUrl}
+                    onChange={(e) => setProjLiveUrl(e.target.value)}
+                    placeholder="https://example.com"
+                    className="input-field py-2 font-mono text-xs"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-muted">
+                    Live Button Label
+                  </label>
+                  <input
+                    type="text"
+                    value={projLiveLabel}
+                    onChange={(e) => setProjLiveLabel(e.target.value)}
+                    placeholder="Live Demo"
+                    className="input-field py-2 text-xs"
+                  />
+                </div>
+
+                <label className="flex items-center gap-2 text-xs text-primary">
+                  <input
+                    type="checkbox"
+                    checked={projAllowReq}
+                    onChange={(e) => setProjAllowReq(e.target.checked)}
+                  />
+                  <span>Allow visitors to request demo/admin access</span>
+                </label>
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-muted">
+                    Access Request Button Label
+                  </label>
+                  <input
+                    type="text"
+                    value={projReqLabel}
+                    onChange={(e) => setProjReqLabel(e.target.value)}
+                    disabled={!projAllowReq}
+                    placeholder="Request Demo Access"
+                    className="input-field py-2 text-xs disabled:opacity-50"
+                  />
+                </div>
+              </div>
+
               <label className="flex items-center gap-2 rounded-xl border border-border bg-canvas/70 px-3.5 py-2.5 text-xs text-primary">
                 <input
                   type="checkbox"
@@ -1031,66 +1134,175 @@ export default function AdminContentCMSPage() {
           </section>
 
           <form onSubmit={uploadMedia} className="admin-card space-y-4 rounded-2xl p-6">
-            <div className="flex items-center gap-2">
-              <ImageIcon className="h-4 w-4 text-accent" />
-              <h3 className="text-sm font-semibold text-primary">
-                Project Screenshots &amp; Demo Videos
-              </h3>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ImageIcon className="h-4 w-4 text-accent" />
+                <h3 className="text-sm font-semibold text-primary">
+                  Project Media Gallery (Images &amp; Videos)
+                </h3>
+              </div>
+              {currentProject && (
+                <span className="font-mono text-[11px] text-muted">
+                  {currentProject.media.length} item{currentProject.media.length === 1 ? "" : "s"}
+                </span>
+              )}
             </div>
-            <input
-              type="text"
-              value={mediaCaption}
-              onChange={(e) => setMediaCaption(e.target.value)}
-              placeholder="Caption (optional)"
-              className="input-field py-2 text-xs"
-            />
-            <Dropzone
-              file={mediaFile}
-              onFileSelect={setMediaFile}
-              accept="image/*,video/*"
-              label="Drop image or video here or click to browse"
-              hint="Displayed on the public /projects/[slug] gallery and portfolio card"
-            />
+
+            <div
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const dropped = Array.from(e.dataTransfer.files || []);
+                if (dropped.length > 0) setMediaQueue((prev) => [...prev, ...dropped]);
+              }}
+              className="rounded-xl border border-dashed border-white/15 bg-canvas/70 p-4 text-center transition hover:border-white/30"
+            >
+              <label className="flex cursor-pointer flex-col items-center gap-1.5">
+                <FileUp className="h-5 w-5 text-accent" />
+                <span className="text-xs font-medium text-primary">
+                  Drop multiple images or videos here, or click to select
+                </span>
+                <span className="text-[11px] text-muted">
+                  Displayed in the public /projects/[slug] gallery and portfolio card preview
+                </span>
+                <input
+                  type="file"
+                  multiple
+                  accept="image/*,video/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const selected = Array.from(e.target.files || []);
+                    if (selected.length > 0) setMediaQueue((prev) => [...prev, ...selected]);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            </div>
+
+            {mediaQueue.length > 0 && (
+              <div className="space-y-3 rounded-xl border border-border bg-canvas/60 p-3.5">
+                <div className="flex flex-wrap gap-2">
+                  {mediaQueue.map((f, idx) => (
+                    <span
+                      key={`${f.name}-${idx}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-elevated px-2.5 py-1 font-mono text-[11px] text-primary"
+                    >
+                      <span className="max-w-[180px] truncate">{f.name}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMediaQueue((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        className="text-muted hover:text-critical"
+                        aria-label={`Remove ${f.name}`}
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+                {mediaQueue.length === 1 && (
+                  <input
+                    type="text"
+                    value={mediaCaption}
+                    onChange={(e) => setMediaCaption(e.target.value)}
+                    placeholder="Caption (optional)"
+                    className="input-field py-2 text-xs"
+                  />
+                )}
+              </div>
+            )}
+
             <button
               type="submit"
-              disabled={!mediaFile}
+              disabled={mediaQueue.length === 0 || uploadingMedia}
               className="btn-press rounded-xl bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent/90 disabled:opacity-50"
             >
-              Upload Media
+              {uploadingMedia
+                ? "Uploading..."
+                : `Upload ${mediaQueue.length > 0 ? mediaQueue.length : ""} Media`}
             </button>
 
             {currentProject && currentProject.media.length > 0 && (
-              <div className="grid gap-3 border-t border-border pt-4 sm:grid-cols-2">
-                {currentProject.media.map((m) => (
-                  <div
-                    key={m.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-xs"
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      {m.media_type === "image" && (
-                        <img
-                          src={`/api/v1/public/media/${m.id}`}
-                          alt={m.caption || "Project media"}
-                          className="h-11 w-14 shrink-0 rounded-lg border border-white/10 object-cover"
+              <div className="grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
+                {currentProject.media.map((m) => {
+                  const edit = mediaEdits[m.id] || {
+                    caption: m.caption || "",
+                    sort_order: m.sort_order ?? 0,
+                  };
+                  return (
+                    <div
+                      key={m.id}
+                      className="space-y-3 rounded-xl border border-border bg-canvas p-3 text-xs"
+                    >
+                      <div className="overflow-hidden rounded-lg border border-white/10 bg-surface">
+                        {m.media_type === "video" ? (
+                          <video
+                            controls
+                            className="h-44 w-full bg-black object-contain"
+                            src={`/api/v1/public/media/${m.id}`}
+                          />
+                        ) : (
+                          <img
+                            src={`/api/v1/public/media/${m.id}`}
+                            alt={m.caption || "Project media"}
+                            className="h-44 w-full object-cover"
+                          />
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={edit.caption}
+                          onChange={(e) =>
+                            setMediaEdits((prev) => ({
+                              ...prev,
+                              [m.id]: { ...edit, caption: e.target.value },
+                            }))
+                          }
+                          placeholder="Caption"
+                          className="input-field flex-1 py-1.5 text-xs"
                         />
-                      )}
-                      <div className="min-w-0">
+                        <input
+                          type="number"
+                          value={edit.sort_order}
+                          onChange={(e) =>
+                            setMediaEdits((prev) => ({
+                              ...prev,
+                              [m.id]: { ...edit, sort_order: Number(e.target.value) },
+                            }))
+                          }
+                          title="Sort order"
+                          className="input-field w-16 py-1.5 font-mono text-xs"
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between">
                         <span className="font-mono text-[10px] uppercase text-info">
                           {m.media_type}
                         </span>
-                        <p className="truncate text-primary">{m.caption || m.id}</p>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => saveMediaMeta(m.id)}
+                            className="btn-press inline-flex items-center gap-1 rounded-lg border border-accent/30 bg-accent/15 px-2.5 py-1 text-[11px] font-medium text-accent hover:bg-accent/25"
+                          >
+                            <Save className="h-3 w-3" /> Save
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteMedia(m.id)}
+                            className="rounded-lg border border-critical/30 bg-critical/10 p-1.5 text-critical hover:bg-critical/20"
+                            aria-label="Delete media"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => deleteMedia(m.id)}
-                      className="text-muted transition hover:text-critical"
-                      aria-label="Delete media"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </form>

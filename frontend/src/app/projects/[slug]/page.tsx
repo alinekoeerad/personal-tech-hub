@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, ArrowUpRight, Cpu, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Cpu, Globe, KeyRound, X } from "lucide-react";
+import { AccessRequestModal } from "@/components/ui/AccessRequestModal";
 import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
 
 interface MediaItem {
@@ -23,6 +24,10 @@ interface ProjectDetail {
   github_synced_at?: string;
   tech_stack: string[];
   github_url: string;
+  live_url?: string;
+  live_url_label?: string;
+  allow_access_request?: boolean;
+  access_request_label?: string;
   media: MediaItem[];
 }
 
@@ -33,6 +38,7 @@ export default function PublicProjectCaseStudyPage() {
   const [notFound, setNotFound] = useState(false);
   const [loading, setLoading] = useState(true);
   const [lightbox, setLightbox] = useState<{ src: string; caption: string } | null>(null);
+  const [requestOpen, setRequestOpen] = useState(false);
 
   useEffect(() => {
     if (!slug) return;
@@ -67,17 +73,41 @@ export default function PublicProjectCaseStudyPage() {
             <span>Back to Portfolio</span>
           </Link>
 
-          {project?.github_url && (
-            <a
-              href={project.github_url}
-              target="_blank"
-              rel="noreferrer"
-              className="btn-press inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3.5 py-1.5 font-mono text-xs text-primary hover:bg-white/[0.1]"
-            >
-              <span>View on GitHub</span>
-              <ArrowUpRight className="h-3.5 w-3.5 text-accent" />
-            </a>
-          )}
+          <div className="flex items-center gap-2.5">
+            {project?.live_url && (
+              <a
+                href={project.live_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-press inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3.5 py-1.5 font-mono text-xs text-primary hover:bg-white/[0.1]"
+              >
+                <Globe className="h-3.5 w-3.5 text-info" />
+                <span>{project.live_url_label || "Live Demo"}</span>
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </a>
+            )}
+            {project?.allow_access_request && (
+              <button
+                type="button"
+                onClick={() => setRequestOpen(true)}
+                className="btn-press inline-flex items-center gap-1.5 rounded-full border border-accent/35 bg-accent/15 px-3.5 py-1.5 font-mono text-xs text-accent hover:bg-accent/25"
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                <span>{project.access_request_label || "Request Demo Access"}</span>
+              </button>
+            )}
+            {project?.github_url && (
+              <a
+                href={project.github_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-press inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3.5 py-1.5 font-mono text-xs text-primary hover:bg-white/[0.1]"
+              >
+                <span>View on GitHub</span>
+                <ArrowUpRight className="h-3.5 w-3.5 text-accent" />
+              </a>
+            )}
+          </div>
         </div>
       </header>
 
@@ -229,6 +259,11 @@ export default function PublicProjectCaseStudyPage() {
           </div>
         )}
       </AnimatePresence>
+
+      <AccessRequestModal
+        project={requestOpen && project ? project : null}
+        onClose={() => setRequestOpen(false)}
+      />
     </div>
   );
 }

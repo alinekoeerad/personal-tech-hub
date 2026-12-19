@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"log/slog"
 	"net/http"
@@ -295,6 +296,59 @@ func (b *Bot) UpsertLiveStatusMessage(ctx context.Context, snap monitoring.Snaps
 		}
 	}
 	return nil
+}
+
+// FormatAccessRequest formats a standalone HTML notification for a new demo access request.
+func FormatAccessRequest(projectName, requesterName, contact, message string) string {
+	var msgBlock string
+	if strings.TrimSpace(message) != "" {
+		msgBlock = fmt.Sprintf("\n💬 <b>Message:</b>\n%s", html.EscapeString(strings.TrimSpace(message)))
+	}
+	return fmt.Sprintf(
+		"🔑 <b>New Demo Access Request</b>\n"+
+			"━━━━━━━━━━━━━━━━━━━━\n"+
+			"📦 <b>Project:</b> %s\n"+
+			"👤 <b>Name:</b> %s\n"+
+			"📬 <b>Contact:</b> <code>%s</code>%s\n"+
+			"🕒 <i>%s UTC</i>",
+		html.EscapeString(projectName),
+		html.EscapeString(requesterName),
+		html.EscapeString(contact),
+		msgBlock,
+		time.Now().UTC().Format("2006-01-02 15:04:05"),
+	)
+}
+
+// SendAccessRequest sends a dedicated notification for a new demo access request,
+// routing to TELEGRAM_REQUESTS_CHAT_ID (and optional message_thread_id) if configured,
+// or falling back to TELEGRAM_ADMIN_CHAT_ID.
+func (b *Bot) SendAccessRequest(ctx context.Context, projectName, requesterName, contact, message string) error {
+	if b.cfg.TelegramBotToken == "" {
+		return nil
+	}
+	chatID := strings.TrimSpace(b.cfg.TelegramRequestsChatID)
+	if chatID == "" {
+		chatID = strings.TrimSpace(b.cfg.TelegramAdminChatID)
+	}
+	if chatID == "" {
+		return nil
+	}
+
+	payload := map[string]any{
+		"chat_id":                  chatID,
+		"text":                     FormatAccessRequest(projectName, requesterName, contact, message),
+		"parse_mode":               "HTML",
+		"disable_web_page_preview": true,
+	}
+	if b.cfg.TelegramRequestsThreadID > 0 {
+		payload["message_thread_id"] = b.cfg.TelegramRequestsThreadID
+	}
+
+	_, _, err := b.postTelegram(ctx, "sendMessage", payload)
+	if err != nil && b.logger != nil {
+		b.logger.Error("telegram_access_request_failed", "error", err)
+	}
+	return err
 }
 
 // SendCriticalAlert sends an immediate push notification for critical operational events.

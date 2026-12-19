@@ -13,6 +13,7 @@ import {
   FileDown,
   Globe,
   GraduationCap,
+  KeyRound,
   Linkedin,
   Mail,
   RefreshCw,
@@ -20,6 +21,7 @@ import {
   Terminal,
   X,
 } from "lucide-react";
+import { AccessRequestModal } from "@/components/ui/AccessRequestModal";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
 
@@ -57,6 +59,10 @@ interface PublicProject {
   description: string;
   tech_stack: string[];
   github_url: string;
+  live_url?: string;
+  live_url_label?: string;
+  allow_access_request?: boolean;
+  access_request_label?: string;
   media: MediaItem[];
 }
 
@@ -192,6 +198,7 @@ export default function PortfolioHomePage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [lightbox, setLightbox] = useState<{ src: string; caption: string } | null>(null);
+  const [requestProject, setRequestProject] = useState<PublicProject | null>(null);
 
   const fetchPortfolio = useCallback(async () => {
     setLoading(true);
@@ -458,8 +465,8 @@ export default function PortfolioHomePage() {
                       )}
                     </div>
 
-                    <div className="mt-6 flex flex-wrap items-center justify-between gap-3 pt-2">
-                      {project.tech_stack.length > 0 ? (
+                    <div className="mt-6 space-y-4 pt-2">
+                      {project.tech_stack.length > 0 && (
                         <div className="flex flex-wrap gap-1.5">
                           {project.tech_stack.map((tech) => (
                             <span
@@ -470,16 +477,42 @@ export default function PortfolioHomePage() {
                             </span>
                           ))}
                         </div>
-                      ) : (
-                        <span />
                       )}
-                      <Link
-                        href={`/projects/${project.slug}`}
-                        className="inline-flex items-center gap-1 font-mono text-xs text-accent hover:underline"
-                      >
-                        <span>Case Study</span>
-                        <ArrowUpRight className="h-3.5 w-3.5" />
-                      </Link>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-white/[0.06] pt-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {project.live_url && (
+                            <a
+                              href={project.live_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="btn-press inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 font-mono text-[11px] text-primary hover:border-white/30 hover:bg-white/[0.1]"
+                            >
+                              <Globe className="h-3 w-3 text-info" />
+                              <span>{project.live_url_label || "Live Demo"}</span>
+                              <ArrowUpRight className="h-3 w-3" />
+                            </a>
+                          )}
+                          {project.allow_access_request && (
+                            <button
+                              type="button"
+                              onClick={() => setRequestProject(project)}
+                              className="btn-press inline-flex items-center gap-1 rounded-full border border-accent/35 bg-accent/15 px-3 py-1 font-mono text-[11px] text-accent hover:bg-accent/25"
+                            >
+                              <KeyRound className="h-3 w-3" />
+                              <span>{project.access_request_label || "Request Demo Access"}</span>
+                            </button>
+                          )}
+                        </div>
+
+                        <Link
+                          href={`/projects/${project.slug}`}
+                          className="inline-flex items-center gap-1 font-mono text-xs text-accent hover:underline"
+                        >
+                          <span>Case Study</span>
+                          <ArrowUpRight className="h-3.5 w-3.5" />
+                        </Link>
+                      </div>
                     </div>
                   </article>
                 );
@@ -691,6 +724,12 @@ export default function PortfolioHomePage() {
           </div>
         )}
       </AnimatePresence>
+
+      <AccessRequestModal
+        project={requestProject}
+        socialLinks={profile.social_links}
+        onClose={() => setRequestProject(null)}
+      />
     </div>
   );
 }

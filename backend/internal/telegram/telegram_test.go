@@ -168,3 +168,42 @@ func TestUpsertLiveStatusMessage_SendPinThenEditAndRecover(t *testing.T) {
 		}
 	}
 }
+
+func TestFormatAndSendAccessRequest(t *testing.T) {
+	formatted := FormatAccessRequest("DevTwitter AI", "Sara <Test>", "@sara_dev", "Want to test RAG & search")
+	if !strings.Contains(formatted, "New Demo Access Request") {
+		t.Fatalf("expected header in formatted message, got %s", formatted)
+	}
+	if !strings.Contains(formatted, "Sara &lt;Test&gt;") {
+		t.Fatalf("expected HTML-escaped requester name, got %s", formatted)
+	}
+
+	var captured map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&captured); err != nil {
+			t.Fatalf("decode payload: %v", err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true,"result":{"message_id":205}}`))
+	}))
+	defer srv.Close()
+
+	bot := NewBot(nil, nil, config.Config{
+		TelegramBotToken:         "test-token",
+		TelegramAdminChatID:      "111111",
+		TelegramRequestsChatID:   "-100999888",
+		TelegramRequestsThreadID: 42,
+	}, nil)
+	bot.apiBaseURL = srv.URL
+
+	if err := bot.SendAccessRequest(context.Background(), "Baba Khorram Honey Store", "Ali", "ali@example.com", "Admin demo"); err != nil {
+		t.Fatalf("SendAccessRequest failed: %v", err)
+	}
+
+	if captured["chat_id"] != "-100999888" {
+		t.Fatalf("expected requests chat_id -100999888, got %v", captured["chat_id"])
+	}
+	if captured["message_thread_id"] != float64(42) {
+		t.Fatalf("expected message_thread_id 42, got %v", captured["message_thread_id"])
+	}
+}

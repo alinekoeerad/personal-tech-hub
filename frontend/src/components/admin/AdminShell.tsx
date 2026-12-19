@@ -9,6 +9,7 @@ import {
   Command,
   FileText,
   FolderOpen,
+  Inbox,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -43,6 +44,7 @@ const navGroups: { group: string; items: NavItem[] }[] = [
     items: [
       { label: "File Server", href: "/admin/files", icon: FolderOpen },
       { label: "Users & Passes", href: "/admin/users", icon: Users },
+      { label: "Access Requests", href: "/admin/requests", icon: Inbox },
     ],
   },
   {
@@ -61,6 +63,7 @@ function getPageTitle(pathname: string): string {
   if (pathname.startsWith("/admin/services")) return "Services Registry";
   if (pathname.startsWith("/admin/monitoring")) return "Monitoring & Alerts";
   if (pathname.startsWith("/admin/files")) return "S3 File Server";
+  if (pathname.startsWith("/admin/requests")) return "Access Requests";
   if (pathname.startsWith("/admin/users")) return "Users & Recruiter Passes";
   if (pathname.startsWith("/admin/content")) return "Portfolio Content CMS";
   if (pathname.startsWith("/admin/audit")) return "Security Audit Logs";
@@ -74,6 +77,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [pendingRequests, setPendingRequests] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -85,6 +89,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           return;
         }
         setUser(res.user);
+        apiFetch<{ pending_count: number }>("/api/v1/admin/access-requests")
+          .then((r) => {
+            if (active) setPendingRequests(r.pending_count || 0);
+          })
+          .catch(() => {});
       })
       .catch(() => {
         if (active) router.replace("/login");
@@ -166,7 +175,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                         />
                       )}
                       <Icon className={`relative z-10 h-4 w-4 ${active ? "text-accent" : ""}`} />
-                      <span className="relative z-10">{item.label}</span>
+                      <span className="relative z-10 flex-1">{item.label}</span>
+                      {item.href === "/admin/requests" && pendingRequests > 0 && (
+                        <span className="relative z-10 rounded-full bg-accent px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white">
+                          {pendingRequests}
+                        </span>
+                      )}
                     </Link>
                   );
                 })}

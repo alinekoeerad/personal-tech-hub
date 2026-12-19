@@ -1,12 +1,14 @@
 package portfolio
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -49,21 +51,31 @@ type MediaItem struct {
 	ServiceID string `json:"service_id"`
 	MediaType string `json:"media_type"`
 	Caption   string `json:"caption"`
+	SortOrder int    `json:"sort_order"`
 }
 
 // PublicProject represents a public Stealth Showcase project (zero internal/demo hints).
 type PublicProject struct {
-	ID              string      `json:"id"`
-	Slug            string      `json:"slug"`
-	Name            string      `json:"name"`
-	Description     string      `json:"description"`
-	ContentMarkdown string      `json:"content_markdown,omitempty"`
-	ContentSource   string      `json:"content_source,omitempty"`
-	GithubSyncedAt  *time.Time  `json:"github_synced_at,omitempty"`
-	ShowInPortfolio bool        `json:"show_in_portfolio,omitempty"`
-	TechStack       []string    `json:"tech_stack"`
-	GithubURL       string      `json:"github_url"`
-	Media           []MediaItem `json:"media"`
+	ID                 string      `json:"id"`
+	Slug               string      `json:"slug"`
+	Name               string      `json:"name"`
+	Description        string      `json:"description"`
+	ContentMarkdown    string      `json:"content_markdown,omitempty"`
+	ContentSource      string      `json:"content_source,omitempty"`
+	GithubSyncedAt     *time.Time  `json:"github_synced_at,omitempty"`
+	ShowInPortfolio    bool        `json:"show_in_portfolio,omitempty"`
+	TechStack          []string    `json:"tech_stack"`
+	GithubURL          string      `json:"github_url"`
+	LiveURL            string      `json:"live_url"`
+	LiveURLLabel       string      `json:"live_url_label"`
+	AllowAccessRequest bool        `json:"allow_access_request"`
+	AccessRequestLabel string      `json:"access_request_label"`
+	Media              []MediaItem `json:"media"`
+}
+
+// Notifier delivers push notifications (e.g. Telegram) for visitor access requests.
+type Notifier interface {
+	SendAccessRequest(ctx context.Context, projectName, requesterName, contact, message string) error
 }
 
 // Handler serves Public Stealth Portfolio & Admin Content CMS endpoints.
@@ -73,6 +85,12 @@ type Handler struct {
 	cfg           config.Config
 	logger        *slog.Logger
 	githubAPIBase string
+	notifier      Notifier
+}
+
+// SetNotifier attaches an optional notification sink (such as the Telegram bot).
+func (h *Handler) SetNotifier(n Notifier) {
+	h.notifier = n
 }
 
 // NewHandler constructs a portfolio Handler.
@@ -130,7 +148,8 @@ func (h *Handler) HandlePublicPortfolio(w http.ResponseWriter, r *http.Request) 
 	projects := make([]PublicProject, 0)
 	projIndex := make(map[string]int)
 	pRows, err := h.pool.Query(r.Context(), `
-		SELECT id::text, slug, name, description, tech_stack, github_url
+		SELECT id::text, slug, name, description, tech_stack, github_url,
+		       live_url, live_url_label, allow_access_request, access_request_label
 		FROM projects_services
 		WHERE (show_in_portfolio = TRUE OR access_mode = 'public') AND maintenance_mode = FALSE
 		ORDER BY created_at DESC
@@ -140,7 +159,10 @@ func (h *Handler) HandlePublicPortfolio(w http.ResponseWriter, r *http.Request) 
 		for pRows.Next() {
 			var p PublicProject
 			var stackRaw []byte
-			if pRows.Scan(&p.ID, &p.Slug, &p.Name, &p.Description, &stackRaw, &p.GithubURL) == nil {
+			if pRows.Scan(
+				&p.ID, &p.Slug, &p.Name, &p.Description, &stackRaw, &p.GithubURL,
+				&p.LiveURL, &p.LiveURLLabel, &p.AllowAccessRequest, &p.AccessRequestLabel,
+			) == nil {
 				_ = json.Unmarshal(stackRaw, &p.TechStack)
 				if p.TechStack == nil {
 					p.TechStack = []string{}
@@ -153,7 +175,7 @@ func (h *Handler) HandlePublicPortfolio(w http.ResponseWriter, r *http.Request) 
 	}
 
 	mRows, err := h.pool.Query(r.Context(), `
-		SELECT id::text, service_id::text, media_type, caption
+		SELECT id::text, service_id::text, media_type, caption, sort_order
 		FROM project_media
 		ORDER BY sort_order ASC, created_at ASC
 	`)
@@ -161,7 +183,7 @@ func (h *Handler) HandlePublicPortfolio(w http.ResponseWriter, r *http.Request) 
 		defer mRows.Close()
 		for mRows.Next() {
 			var m MediaItem
-			if mRows.Scan(&m.ID, &m.ServiceID, &m.MediaType, &m.Caption) == nil {
+			if mRows.Scan(&m.ID, &m.ServiceID, &m.MediaType, &m.Caption, &m.SortOrder) == nil {
 				if idx, ok := projIndex[m.ServiceID]; ok {
 					projects[idx].Media = append(projects[idx].Media, m)
 				}
@@ -562,7 +584,7 @@ func (h *Handler) HandleUploadProjectMedia(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	serviceID := r.PathValue("serviceId")
-	if err := r.ParseMultipartForm(32 << 20); err != nil {
+	if err := r.ParseMultipartForm(128 << 20); err != nil {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid upload")
 		return
 	}
@@ -582,6 +604,17 @@ func (h *Handler) HandleUploadProjectMedia(w http.ResponseWriter, r *http.Reques
 		mimeType = "application/octet-stream"
 	}
 
+	sortOrder, err := strconv.Atoi(strings.TrimSpace(r.FormValue("sort_order")))
+	if err != nil || r.FormValue("sort_order") == "" {
+		var nextOrder int
+		_ = h.pool.QueryRow(r.Context(), `
+			SELECT COALESCE(MAX(sort_order), 0) + 10
+			FROM project_media
+			WHERE service_id = $1
+		`, serviceID).Scan(&nextOrder)
+		sortOrder = nextOrder
+	}
+
 	tok, _ := crypto.GenerateToken(10)
 	s3Key := fmt.Sprintf("portfolio/media/%s-%s", tok, filepath.Base(header.Filename))
 	if err := h.storage.PutObject(r.Context(), s3Key, file, header.Size, mimeType); err != nil {
@@ -589,19 +622,50 @@ func (h *Handler) HandleUploadProjectMedia(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	caption := strings.TrimSpace(r.FormValue("caption"))
 	var id string
 	err = h.pool.QueryRow(r.Context(), `
-		INSERT INTO project_media (service_id, media_type, s3_key, mime_type, caption)
-		VALUES ($1, $2, $3, $4, $5)
+		INSERT INTO project_media (service_id, media_type, s3_key, mime_type, caption, sort_order)
+		VALUES ($1, $2, $3, $4, $5, $6)
 		RETURNING id::text
-	`, serviceID, mediaType, s3Key, mimeType, strings.TrimSpace(r.FormValue("caption"))).Scan(&id)
+	`, serviceID, mediaType, s3Key, mimeType, caption, sortOrder).Scan(&id)
 	if err != nil {
 		_ = h.storage.DeleteObject(r.Context(), s3Key)
 		httpx.WriteError(w, http.StatusBadRequest, "failed to save media metadata")
 		return
 	}
 
-	httpx.WriteJSON(w, http.StatusCreated, map[string]string{"id": id, "media_type": mediaType})
+	httpx.WriteJSON(w, http.StatusCreated, map[string]any{
+		"id":         id,
+		"media_type": mediaType,
+		"caption":    caption,
+		"sort_order": sortOrder,
+	})
+}
+
+type updateMediaRequest struct {
+	Caption   string `json:"caption"`
+	SortOrder int    `json:"sort_order"`
+}
+
+// HandleUpdateMedia updates a project gallery item's caption and sort order.
+func (h *Handler) HandleUpdateMedia(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var req updateMediaRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	tag, err := h.pool.Exec(r.Context(), `
+		UPDATE project_media
+		SET caption = $1, sort_order = $2
+		WHERE id = $3
+	`, strings.TrimSpace(req.Caption), req.SortOrder, id)
+	if err != nil || tag.RowsAffected() == 0 {
+		httpx.WriteError(w, http.StatusNotFound, "media item not found")
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "updated"})
 }
 
 // HandleDeleteMedia deletes a project media item.
@@ -628,13 +692,15 @@ func (h *Handler) HandlePublicProjectBySlug(w http.ResponseWriter, r *http.Reque
 	var stackRaw []byte
 	err := h.pool.QueryRow(r.Context(), `
 		SELECT id::text, slug, name, description, content_markdown, content_source,
-		       github_synced_at, tech_stack, github_url
+		       github_synced_at, tech_stack, github_url,
+		       live_url, live_url_label, allow_access_request, access_request_label
 		FROM projects_services
 		WHERE slug = $1 AND (show_in_portfolio = TRUE OR access_mode = 'public') AND maintenance_mode = FALSE
 		LIMIT 1
 	`, slug).Scan(
 		&p.ID, &p.Slug, &p.Name, &p.Description, &p.ContentMarkdown, &p.ContentSource,
 		&p.GithubSyncedAt, &stackRaw, &p.GithubURL,
+		&p.LiveURL, &p.LiveURLLabel, &p.AllowAccessRequest, &p.AccessRequestLabel,
 	)
 	if err != nil {
 		httpx.WriteError(w, http.StatusNotFound, "project not found")
@@ -652,7 +718,7 @@ func (h *Handler) HandlePublicProjectBySlug(w http.ResponseWriter, r *http.Reque
 func (h *Handler) listMediaForService(r *http.Request, serviceID string) []MediaItem {
 	items := make([]MediaItem, 0)
 	rows, err := h.pool.Query(r.Context(), `
-		SELECT id::text, service_id::text, media_type, caption
+		SELECT id::text, service_id::text, media_type, caption, sort_order
 		FROM project_media
 		WHERE service_id = $1
 		ORDER BY sort_order ASC, created_at ASC
@@ -663,7 +729,7 @@ func (h *Handler) listMediaForService(r *http.Request, serviceID string) []Media
 	defer rows.Close()
 	for rows.Next() {
 		var m MediaItem
-		if rows.Scan(&m.ID, &m.ServiceID, &m.MediaType, &m.Caption) == nil {
+		if rows.Scan(&m.ID, &m.ServiceID, &m.MediaType, &m.Caption, &m.SortOrder) == nil {
 			items = append(items, m)
 		}
 	}
@@ -674,7 +740,8 @@ func (h *Handler) listMediaForService(r *http.Request, serviceID string) []Media
 func (h *Handler) HandleAdminListProjects(w http.ResponseWriter, r *http.Request) {
 	rows, err := h.pool.Query(r.Context(), `
 		SELECT id::text, slug, name, description, content_markdown, content_source,
-		       github_synced_at, show_in_portfolio, tech_stack, github_url
+		       github_synced_at, show_in_portfolio, tech_stack, github_url,
+		       live_url, live_url_label, allow_access_request, access_request_label
 		FROM projects_services
 		ORDER BY created_at DESC
 	`)
@@ -692,6 +759,7 @@ func (h *Handler) HandleAdminListProjects(w http.ResponseWriter, r *http.Request
 		if rows.Scan(
 			&p.ID, &p.Slug, &p.Name, &p.Description, &p.ContentMarkdown, &p.ContentSource,
 			&p.GithubSyncedAt, &p.ShowInPortfolio, &stackRaw, &p.GithubURL,
+			&p.LiveURL, &p.LiveURLLabel, &p.AllowAccessRequest, &p.AccessRequestLabel,
 		) == nil {
 			_ = json.Unmarshal(stackRaw, &p.TechStack)
 			if p.TechStack == nil {
@@ -704,7 +772,7 @@ func (h *Handler) HandleAdminListProjects(w http.ResponseWriter, r *http.Request
 	}
 
 	mRows, err := h.pool.Query(r.Context(), `
-		SELECT id::text, service_id::text, media_type, caption
+		SELECT id::text, service_id::text, media_type, caption, sort_order
 		FROM project_media
 		ORDER BY sort_order ASC, created_at ASC
 	`)
@@ -712,7 +780,7 @@ func (h *Handler) HandleAdminListProjects(w http.ResponseWriter, r *http.Request
 		defer mRows.Close()
 		for mRows.Next() {
 			var m MediaItem
-			if mRows.Scan(&m.ID, &m.ServiceID, &m.MediaType, &m.Caption) == nil {
+			if mRows.Scan(&m.ID, &m.ServiceID, &m.MediaType, &m.Caption, &m.SortOrder) == nil {
 				if idx, ok := projIndex[m.ServiceID]; ok {
 					projects[idx].Media = append(projects[idx].Media, m)
 				}
@@ -724,12 +792,16 @@ func (h *Handler) HandleAdminListProjects(w http.ResponseWriter, r *http.Request
 }
 
 type updateProjectContentRequest struct {
-	Description     string   `json:"description"`
-	GithubURL       string   `json:"github_url"`
-	TechStack       []string `json:"tech_stack"`
-	ContentMarkdown string   `json:"content_markdown"`
-	ContentSource   string   `json:"content_source"`
-	ShowInPortfolio bool     `json:"show_in_portfolio"`
+	Description        string   `json:"description"`
+	GithubURL          string   `json:"github_url"`
+	LiveURL            string   `json:"live_url"`
+	LiveURLLabel       string   `json:"live_url_label"`
+	AllowAccessRequest bool     `json:"allow_access_request"`
+	AccessRequestLabel string   `json:"access_request_label"`
+	TechStack          []string `json:"tech_stack"`
+	ContentMarkdown    string   `json:"content_markdown"`
+	ContentSource      string   `json:"content_source"`
+	ShowInPortfolio    bool     `json:"show_in_portfolio"`
 }
 
 // HandleAdminUpdateProject updates a project's dedicated Case Study page content and visibility.
@@ -745,6 +817,14 @@ func (h *Handler) HandleAdminUpdateProject(w http.ResponseWriter, r *http.Reques
 	if req.ContentSource == "" {
 		req.ContentSource = "manual"
 	}
+	liveLabel := strings.TrimSpace(req.LiveURLLabel)
+	if liveLabel == "" {
+		liveLabel = "Live Demo"
+	}
+	reqLabel := strings.TrimSpace(req.AccessRequestLabel)
+	if reqLabel == "" {
+		reqLabel = "Request Demo Access"
+	}
 	stackJSON, _ := json.Marshal(req.TechStack)
 	if len(req.TechStack) == 0 {
 		stackJSON = []byte("[]")
@@ -754,14 +834,19 @@ func (h *Handler) HandleAdminUpdateProject(w http.ResponseWriter, r *http.Reques
 		UPDATE projects_services
 		SET description = $1,
 		    github_url = $2,
-		    tech_stack = $3,
-		    content_markdown = $4,
-		    content_source = $5,
-		    show_in_portfolio = $6,
+		    live_url = $3,
+		    live_url_label = $4,
+		    allow_access_request = $5,
+		    access_request_label = $6,
+		    tech_stack = $7,
+		    content_markdown = $8,
+		    content_source = $9,
+		    show_in_portfolio = $10,
 		    updated_at = NOW()
-		WHERE id = $7
-	`, strings.TrimSpace(req.Description), strings.TrimSpace(req.GithubURL), stackJSON,
-		req.ContentMarkdown, req.ContentSource, req.ShowInPortfolio, id)
+		WHERE id = $11
+	`, strings.TrimSpace(req.Description), strings.TrimSpace(req.GithubURL),
+		strings.TrimSpace(req.LiveURL), liveLabel, req.AllowAccessRequest, reqLabel,
+		stackJSON, req.ContentMarkdown, req.ContentSource, req.ShowInPortfolio, id)
 	if err != nil || tag.RowsAffected() == 0 {
 		httpx.WriteError(w, http.StatusBadRequest, "failed to update project content")
 		return
