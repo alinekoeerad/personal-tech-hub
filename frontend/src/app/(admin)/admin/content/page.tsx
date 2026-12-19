@@ -67,8 +67,9 @@ interface AdminProject {
 interface GarageMediaItem {
   id: string;
   post_id: string;
-  media_type: "image" | "video";
+  media_type: "image" | "video" | "file";
   caption: string;
+  filename?: string;
 }
 
 interface AdminGaragePost {
@@ -735,7 +736,9 @@ export default function AdminContentCMSPage() {
     const snippet =
       item.media_type === "image"
         ? `![${item.caption || "image"}](${url})`
-        : `[${item.caption || "Watch video"}](${url})`;
+        : item.media_type === "file"
+          ? `[Download ${item.filename || item.caption || "file"}](${url})`
+          : `[${item.caption || "Watch video"}](${url})`;
     try {
       await navigator.clipboard.writeText(snippet);
       toast.success("Markdown snippet copied.");
@@ -1900,7 +1903,7 @@ export default function AdminContentCMSPage() {
 
               <form onSubmit={uploadGarageMedia} className="admin-card space-y-4 rounded-2xl p-6">
                 <h3 className="text-sm font-semibold text-primary">
-                  Inline Media (Copy Markdown)
+                  Attachments &amp; Inline Media (Copy Markdown)
                 </h3>
                 <input
                   type="text"
@@ -1912,9 +1915,8 @@ export default function AdminContentCMSPage() {
                 <Dropzone
                   file={gMediaFile}
                   onFileSelect={setGMediaFile}
-                  accept="image/*,video/*"
-                  label="Drop image or video for post body"
-                  hint="Upload and copy Markdown snippet to embed anywhere in your post"
+                  label="Drop image, video, or any file (.circ, .zip, .pdf)"
+                  hint="Images/videos appear in Gallery; other files appear in Downloads"
                 />
                 <button
                   type="submit"
@@ -1940,7 +1942,7 @@ export default function AdminContentCMSPage() {
                             />
                           )}
                           <span className="truncate text-primary">
-                            {m.caption || m.media_type}
+                            {m.filename || m.caption || m.media_type}
                           </span>
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">

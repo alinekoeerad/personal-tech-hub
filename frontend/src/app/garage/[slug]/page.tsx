@@ -9,6 +9,7 @@ import {
   ArrowUpRight,
   Clock,
   Eye,
+  FileDown,
   Globe,
   Pin,
   Wrench,
@@ -18,8 +19,17 @@ import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
 
 interface GarageMedia {
   id: string;
-  media_type: "image" | "video";
+  media_type: "image" | "video" | "file";
   caption: string;
+  filename?: string;
+  size_bytes?: number;
+}
+
+function formatBytes(bytes?: number): string {
+  if (!bytes) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 interface GaragePostDetail {
@@ -210,48 +220,91 @@ export default function GaragePostPage() {
               <MarkdownRenderer content={post.content_markdown} />
             </section>
 
-            {post.media && post.media.length > 0 && (
+            {post.media && post.media.some((m) => m.media_type === "file") && (
+              <section className="space-y-3">
+                <h2 className="text-sm font-semibold uppercase tracking-wider text-muted">
+                  Downloads
+                </h2>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {post.media
+                    .filter((m) => m.media_type === "file")
+                    .map((m) => (
+                      <a
+                        key={m.id}
+                        href={`/api/v1/public/garage-media/${m.id}`}
+                        download={m.filename || undefined}
+                        className="glass-card btn-press flex items-center justify-between gap-3 rounded-2xl p-4 hover:border-accent/40"
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent">
+                            <FileDown className="h-4 w-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="truncate font-mono text-xs font-medium text-primary">
+                              {m.filename || m.caption || "Download attachment"}
+                            </p>
+                            {m.size_bytes ? (
+                              <p className="font-mono text-[11px] text-muted">
+                                {formatBytes(m.size_bytes)}
+                              </p>
+                            ) : null}
+                          </div>
+                        </div>
+                        <ArrowUpRight className="h-4 w-4 shrink-0 text-accent" />
+                      </a>
+                    ))}
+                </div>
+              </section>
+            )}
+
+            {post.media && post.media.some((m) => m.media_type !== "file") && (
               <section className="space-y-4">
                 <h2 className="text-sm font-semibold uppercase tracking-wider text-muted">
                   Gallery
                 </h2>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  {post.media.map((m) =>
-                    m.media_type === "video" ? (
-                      <div key={m.id} className="glass-card overflow-hidden rounded-2xl p-2">
-                        <video
-                          controls
-                          className="w-full rounded-xl bg-canvas"
-                          src={`/api/v1/public/garage-media/${m.id}`}
-                        />
-                        {m.caption && (
-                          <p className="px-2 py-2 font-mono text-[11px] text-muted">{m.caption}</p>
-                        )}
-                      </div>
-                    ) : (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() =>
-                          setLightbox({
-                            src: `/api/v1/public/garage-media/${m.id}`,
-                            caption: m.caption || post.title,
-                          })
-                        }
-                        className="glass-card group overflow-hidden rounded-2xl p-2 text-left"
-                      >
-                        <img
-                          src={`/api/v1/public/garage-media/${m.id}`}
-                          alt={m.caption || post.title}
-                          loading="lazy"
-                          className="h-56 w-full rounded-xl object-cover transition duration-300 group-hover:scale-[1.01]"
-                        />
-                        {m.caption && (
-                          <p className="px-2 py-2 font-mono text-[11px] text-muted">{m.caption}</p>
-                        )}
-                      </button>
-                    )
-                  )}
+                  {post.media
+                    .filter((m) => m.media_type !== "file")
+                    .map((m) =>
+                      m.media_type === "video" ? (
+                        <div key={m.id} className="glass-card overflow-hidden rounded-2xl p-2">
+                          <video
+                            controls
+                            className="w-full rounded-xl bg-canvas"
+                            src={`/api/v1/public/garage-media/${m.id}`}
+                          />
+                          {m.caption && (
+                            <p className="px-2 py-2 font-mono text-[11px] text-muted">
+                              {m.caption}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() =>
+                            setLightbox({
+                              src: `/api/v1/public/garage-media/${m.id}`,
+                              caption: m.caption || post.title,
+                            })
+                          }
+                          className="glass-card group overflow-hidden rounded-2xl p-2 text-left"
+                        >
+                          <img
+                            src={`/api/v1/public/garage-media/${m.id}`}
+                            alt={m.caption || post.title}
+                            loading="lazy"
+                            className="h-56 w-full rounded-xl object-cover transition duration-300 group-hover:scale-[1.01]"
+                          />
+                          {m.caption && (
+                            <p className="px-2 py-2 font-mono text-[11px] text-muted">
+                              {m.caption}
+                            </p>
+                          )}
+                        </button>
+                      )
+                    )}
                 </div>
               </section>
             )}
