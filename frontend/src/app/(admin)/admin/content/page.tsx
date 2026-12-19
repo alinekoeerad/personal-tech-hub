@@ -32,6 +32,7 @@ interface Entry {
   title: string;
   subtitle: string;
   description: string;
+  text_direction?: "ltr" | "rtl";
   sort_order: number;
   has_image?: boolean;
   image_caption?: string;
@@ -61,6 +62,7 @@ interface AdminProject {
   allow_access_request: boolean;
   access_request_label: string;
   is_featured: boolean;
+  text_direction?: "ltr" | "rtl";
   media: MediaItem[];
 }
 
@@ -106,6 +108,7 @@ export default function AdminContentCMSPage() {
   const [headline, setHeadline] = useState("");
   const [heroTitle, setHeroTitle] = useState("");
   const [bio, setBio] = useState("");
+  const [bioDirection, setBioDirection] = useState<"ltr" | "rtl">("ltr");
   const [github, setGithub] = useState("");
   const [linkedin, setLinkedin] = useState("");
   const [email, setEmail] = useState("");
@@ -127,6 +130,7 @@ export default function AdminContentCMSPage() {
   const [entryTitle, setEntryTitle] = useState("");
   const [entrySubtitle, setEntrySubtitle] = useState("");
   const [entryDesc, setEntryDesc] = useState("");
+  const [entryDirection, setEntryDirection] = useState<"ltr" | "rtl">("ltr");
   const [entrySortOrder, setEntrySortOrder] = useState<number>(0);
 
   // Inline entry editing state
@@ -135,6 +139,7 @@ export default function AdminContentCMSPage() {
   const [editTitle, setEditTitle] = useState("");
   const [editSubtitle, setEditSubtitle] = useState("");
   const [editDesc, setEditDesc] = useState("");
+  const [editDirection, setEditDirection] = useState<"ltr" | "rtl">("ltr");
   const [editSortOrder, setEditSortOrder] = useState<number>(0);
 
   // Entry image upload state
@@ -154,6 +159,7 @@ export default function AdminContentCMSPage() {
   const [projStack, setProjStack] = useState("");
   const [projShow, setProjShow] = useState(false);
   const [projFeatured, setProjFeatured] = useState(true);
+  const [projDirection, setProjDirection] = useState<"ltr" | "rtl">("ltr");
   const [projMarkdown, setProjMarkdown] = useState("");
   const [projSource, setProjSource] = useState("manual");
   const [projSyncedAt, setProjSyncedAt] = useState<string | undefined>(undefined);
@@ -225,6 +231,7 @@ export default function AdminContentCMSPage() {
     setProjStack((proj.tech_stack || []).join(", "));
     setProjShow(Boolean(proj.show_in_portfolio));
     setProjFeatured(proj.is_featured !== false);
+    setProjDirection(proj.text_direction === "rtl" ? "rtl" : "ltr");
     setProjMarkdown(proj.content_markdown || "");
     setProjSource(proj.content_source || "manual");
     setProjSyncedAt(proj.github_synced_at);
@@ -244,6 +251,7 @@ export default function AdminContentCMSPage() {
             headline: string;
             hero_title?: string;
             bio_markdown: string;
+            bio_direction?: "ltr" | "rtl";
             has_avatar?: boolean;
             has_logo?: boolean;
             social_links: Record<string, string>;
@@ -257,6 +265,7 @@ export default function AdminContentCMSPage() {
       setHeadline(pubRes.profile.headline);
       setHeroTitle(pubRes.profile.hero_title || "");
       setBio(pubRes.profile.bio_markdown);
+      setBioDirection(pubRes.profile.bio_direction === "rtl" ? "rtl" : "ltr");
       setHasAvatar(Boolean(pubRes.profile.has_avatar));
       setHasLogo(Boolean(pubRes.profile.has_logo));
       setGithub(pubRes.profile.social_links?.github || "");
@@ -319,6 +328,7 @@ export default function AdminContentCMSPage() {
           headline,
           hero_title: heroTitle,
           bio_markdown: bio,
+          bio_direction: bioDirection,
           social_links,
         }),
       });
@@ -419,6 +429,7 @@ export default function AdminContentCMSPage() {
           title: entryTitle,
           subtitle: entrySubtitle,
           description: entryDesc,
+          text_direction: entryDirection,
           sort_order: Number(entrySortOrder) || 0,
         }),
       });
@@ -438,6 +449,7 @@ export default function AdminContentCMSPage() {
     setEditTitle(en.title);
     setEditSubtitle(en.subtitle);
     setEditDesc(en.description);
+    setEditDirection(en.text_direction === "rtl" ? "rtl" : "ltr");
     setEditSortOrder(en.sort_order ?? 0);
   }
 
@@ -450,6 +462,7 @@ export default function AdminContentCMSPage() {
           title: editTitle,
           subtitle: editSubtitle,
           description: editDesc,
+          text_direction: editDirection,
           sort_order: Number(editSortOrder) || 0,
         }),
       });
@@ -548,6 +561,7 @@ export default function AdminContentCMSPage() {
           allow_access_request: projAllowReq,
           access_request_label: projReqLabel,
           is_featured: projFeatured,
+          text_direction: projDirection,
           tech_stack: stackArr,
           content_markdown: projMarkdown,
           content_source: projSource,
@@ -822,14 +836,37 @@ export default function AdminContentCMSPage() {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-muted">
-                Bio (Markdown supported)
-              </label>
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <label className="text-xs font-medium text-muted">
+                  Bio (Markdown supported)
+                </label>
+                <div className="inline-flex rounded-lg border border-border bg-canvas p-0.5 font-mono text-[10px]">
+                  <button
+                    type="button"
+                    onClick={() => setBioDirection("ltr")}
+                    className={`rounded-md px-2 py-0.5 ${
+                      bioDirection === "ltr" ? "bg-elevated text-primary" : "text-muted"
+                    }`}
+                  >
+                    LTR
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBioDirection("rtl")}
+                    className={`rounded-md px-2 py-0.5 ${
+                      bioDirection === "rtl" ? "bg-elevated text-primary" : "text-muted"
+                    }`}
+                  >
+                    RTL
+                  </button>
+                </div>
+              </div>
               <textarea
                 rows={4}
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
-                className="input-field py-2 text-xs"
+                dir={bioDirection}
+                className={`input-field py-2 text-xs ${bioDirection === "rtl" ? "font-fa" : ""}`}
               />
             </div>
 
@@ -1053,16 +1090,42 @@ export default function AdminContentCMSPage() {
               type="text"
               value={entryDesc}
               onChange={(e) => setEntryDesc(e.target.value)}
+              dir={entryDirection}
               placeholder="Description (supports [label](https://...) links)"
-              className="input-field py-2 text-xs sm:col-span-2"
+              className={`input-field py-2 text-xs sm:col-span-2 ${
+                entryDirection === "rtl" ? "font-fa" : ""
+              }`}
             />
-            <div className="sm:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2">
               <button
                 type="submit"
                 className="btn-press inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent/90"
               >
                 <Plus className="h-3.5 w-3.5" /> Add Entry
               </button>
+              <div className="inline-flex items-center gap-2">
+                <span className="text-[11px] text-muted">Direction:</span>
+                <div className="inline-flex rounded-lg border border-border bg-canvas p-0.5 font-mono text-[10px]">
+                  <button
+                    type="button"
+                    onClick={() => setEntryDirection("ltr")}
+                    className={`rounded-md px-2 py-0.5 ${
+                      entryDirection === "ltr" ? "bg-elevated text-primary" : "text-muted"
+                    }`}
+                  >
+                    LTR
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEntryDirection("rtl")}
+                    className={`rounded-md px-2 py-0.5 ${
+                      entryDirection === "rtl" ? "bg-elevated text-primary" : "text-muted"
+                    }`}
+                  >
+                    RTL
+                  </button>
+                </div>
+              </div>
             </div>
           </form>
 
@@ -1108,23 +1171,48 @@ export default function AdminContentCMSPage() {
                         rows={2}
                         value={editDesc}
                         onChange={(e) => setEditDesc(e.target.value)}
-                        className="input-field py-2 text-xs sm:col-span-2"
+                        dir={editDirection}
+                        className={`input-field py-2 text-xs sm:col-span-2 ${
+                          editDirection === "rtl" ? "font-fa" : ""
+                        }`}
                       />
-                      <div className="flex items-center gap-2 sm:col-span-2">
-                        <button
-                          type="button"
-                          onClick={() => saveEditEntry(en.id)}
-                          className="btn-press inline-flex items-center gap-1 rounded-xl bg-accent px-3 py-1.5 text-xs font-medium text-white"
-                        >
-                          <Check className="h-3.5 w-3.5" /> Save
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingEntryId(null)}
-                          className="btn-press inline-flex items-center gap-1 rounded-xl border border-border bg-canvas px-3 py-1.5 text-xs text-muted hover:text-primary"
-                        >
-                          <X className="h-3.5 w-3.5" /> Cancel
-                        </button>
+                      <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2">
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => saveEditEntry(en.id)}
+                            className="btn-press inline-flex items-center gap-1 rounded-xl bg-accent px-3 py-1.5 text-xs font-medium text-white"
+                          >
+                            <Check className="h-3.5 w-3.5" /> Save
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingEntryId(null)}
+                            className="btn-press inline-flex items-center gap-1 rounded-xl border border-border bg-canvas px-3 py-1.5 text-xs text-muted hover:text-primary"
+                          >
+                            <X className="h-3.5 w-3.5" /> Cancel
+                          </button>
+                        </div>
+                        <div className="inline-flex rounded-lg border border-border bg-canvas p-0.5 font-mono text-[10px]">
+                          <button
+                            type="button"
+                            onClick={() => setEditDirection("ltr")}
+                            className={`rounded-md px-2 py-0.5 ${
+                              editDirection === "ltr" ? "bg-elevated text-primary" : "text-muted"
+                            }`}
+                          >
+                            LTR
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditDirection("rtl")}
+                            className={`rounded-md px-2 py-0.5 ${
+                              editDirection === "rtl" ? "bg-elevated text-primary" : "text-muted"
+                            }`}
+                          >
+                            RTL
+                          </button>
+                        </div>
                       </div>
                     </div>
                   ) : (
@@ -1315,8 +1403,9 @@ export default function AdminContentCMSPage() {
                   type="text"
                   value={projDesc}
                   onChange={(e) => setProjDesc(e.target.value)}
+                  dir={projDirection}
                   placeholder="Concise 1-2 sentence overview for portfolio cards"
-                  className="input-field py-2 text-xs"
+                  className={`input-field py-2 text-xs ${projDirection === "rtl" ? "font-fa" : ""}`}
                 />
               </div>
 
@@ -1390,29 +1479,51 @@ export default function AdminContentCMSPage() {
               </div>
 
               <div className="space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="text-xs font-medium text-muted">
                     Case Study Content (Markdown)
                   </label>
-                  <div className="inline-flex rounded-lg border border-border bg-canvas p-0.5 text-[11px]">
-                    <button
-                      type="button"
-                      onClick={() => setMdMode("write")}
-                      className={`rounded-md px-2.5 py-1 ${
-                        mdMode === "write" ? "bg-elevated text-primary" : "text-muted"
-                      }`}
-                    >
-                      Write
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setMdMode("preview")}
-                      className={`rounded-md px-2.5 py-1 ${
-                        mdMode === "preview" ? "bg-elevated text-primary" : "text-muted"
-                      }`}
-                    >
-                      Preview
-                    </button>
+                  <div className="flex items-center gap-2">
+                    <div className="inline-flex rounded-lg border border-border bg-canvas p-0.5 font-mono text-[10px]">
+                      <button
+                        type="button"
+                        onClick={() => setProjDirection("ltr")}
+                        className={`rounded-md px-2 py-0.5 ${
+                          projDirection === "ltr" ? "bg-elevated text-primary" : "text-muted"
+                        }`}
+                      >
+                        LTR
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setProjDirection("rtl")}
+                        className={`rounded-md px-2 py-0.5 ${
+                          projDirection === "rtl" ? "bg-elevated text-primary" : "text-muted"
+                        }`}
+                      >
+                        RTL
+                      </button>
+                    </div>
+                    <div className="inline-flex rounded-lg border border-border bg-canvas p-0.5 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => setMdMode("write")}
+                        className={`rounded-md px-2.5 py-1 ${
+                          mdMode === "write" ? "bg-elevated text-primary" : "text-muted"
+                        }`}
+                      >
+                        Write
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMdMode("preview")}
+                        className={`rounded-md px-2.5 py-1 ${
+                          mdMode === "preview" ? "bg-elevated text-primary" : "text-muted"
+                        }`}
+                      >
+                        Preview
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -1424,11 +1535,19 @@ export default function AdminContentCMSPage() {
                       setProjMarkdown(e.target.value);
                       setProjSource("manual");
                     }}
+                    dir={projDirection}
                     placeholder="# Architecture Overview&#10;Write Markdown or click Import README above..."
-                    className="input-field py-3 font-mono text-xs leading-relaxed"
+                    className={`input-field py-3 text-xs leading-relaxed ${
+                      projDirection === "rtl" ? "font-fa" : "font-mono"
+                    }`}
                   />
                 ) : (
-                  <div className="min-h-[260px] rounded-xl border border-border bg-canvas p-5">
+                  <div
+                    dir={projDirection}
+                    className={`min-h-[260px] rounded-xl border border-border bg-canvas p-5 ${
+                      projDirection === "rtl" ? "font-fa" : ""
+                    }`}
+                  >
                     <MarkdownRenderer content={projMarkdown} />
                   </div>
                 )}

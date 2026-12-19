@@ -24,26 +24,28 @@ import (
 
 // Profile represents the public portfolio owner profile.
 type Profile struct {
-	FullName    string            `json:"full_name"`
-	Headline    string            `json:"headline"`
-	HeroTitle   string            `json:"hero_title"`
-	BioMarkdown string            `json:"bio_markdown"`
-	HasAvatar   bool              `json:"has_avatar"`
-	HasLogo     bool              `json:"has_logo"`
-	HasResume   bool              `json:"has_resume"`
-	SocialLinks map[string]string `json:"social_links"`
+	FullName     string            `json:"full_name"`
+	Headline     string            `json:"headline"`
+	HeroTitle    string            `json:"hero_title"`
+	BioMarkdown  string            `json:"bio_markdown"`
+	BioDirection string            `json:"bio_direction"`
+	HasAvatar    bool              `json:"has_avatar"`
+	HasLogo      bool              `json:"has_logo"`
+	HasResume    bool              `json:"has_resume"`
+	SocialLinks  map[string]string `json:"social_links"`
 }
 
 // Entry represents an experience, education, skill, or achievement item.
 type Entry struct {
-	ID           string `json:"id"`
-	EntryType    string `json:"entry_type"`
-	Title        string `json:"title"`
-	Subtitle     string `json:"subtitle"`
-	Description  string `json:"description"`
-	SortOrder    int    `json:"sort_order"`
-	HasImage     bool   `json:"has_image"`
-	ImageCaption string `json:"image_caption"`
+	ID            string `json:"id"`
+	EntryType     string `json:"entry_type"`
+	Title         string `json:"title"`
+	Subtitle      string `json:"subtitle"`
+	Description   string `json:"description"`
+	TextDirection string `json:"text_direction"`
+	SortOrder     int    `json:"sort_order"`
+	HasImage      bool   `json:"has_image"`
+	ImageCaption  string `json:"image_caption"`
 }
 
 // MediaItem represents an uploaded screenshot or demo video for a showcase project.
@@ -72,7 +74,15 @@ type PublicProject struct {
 	AllowAccessRequest bool        `json:"allow_access_request"`
 	AccessRequestLabel string      `json:"access_request_label"`
 	IsFeatured         bool        `json:"is_featured"`
+	TextDirection      string      `json:"text_direction"`
 	Media              []MediaItem `json:"media"`
+}
+
+func normalizeDirection(dir string) string {
+	if strings.EqualFold(strings.TrimSpace(dir), "rtl") {
+		return "rtl"
+	}
+	return "ltr"
 }
 
 // Notifier delivers push notifications (e.g. Telegram) for visitor access requests.
@@ -113,14 +123,15 @@ func (h *Handler) HandlePublicPortfolio(w http.ResponseWriter, r *http.Request) 
 	var socialRaw []byte
 
 	err := h.pool.QueryRow(r.Context(), `
-		SELECT full_name, headline, hero_title, bio_markdown, avatar_s3_key, logo_s3_key, resume_pdf_s3_key, social_links
+		SELECT full_name, headline, hero_title, bio_markdown, bio_direction, avatar_s3_key, logo_s3_key, resume_pdf_s3_key, social_links
 		FROM portfolio_profile
 		LIMIT 1
-	`).Scan(&prof.FullName, &prof.Headline, &prof.HeroTitle, &prof.BioMarkdown, &avatarKey, &logoKey, &resumeKey, &socialRaw)
+	`).Scan(&prof.FullName, &prof.Headline, &prof.HeroTitle, &prof.BioMarkdown, &prof.BioDirection, &avatarKey, &logoKey, &resumeKey, &socialRaw)
 	if err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, "failed to load portfolio profile")
 		return
 	}
+	prof.BioDirection = normalizeDirection(prof.BioDirection)
 	prof.HasAvatar = avatarKey != ""
 	prof.HasLogo = logoKey != ""
 	prof.HasResume = resumeKey != ""
@@ -131,7 +142,7 @@ func (h *Handler) HandlePublicPortfolio(w http.ResponseWriter, r *http.Request) 
 
 	entries := make([]Entry, 0)
 	eRows, err := h.pool.Query(r.Context(), `
-		SELECT id::text, entry_type, title, subtitle, description, sort_order, image_s3_key, image_caption
+		SELECT id::text, entry_type, title, subtitle, description, text_direction, sort_order, image_s3_key, image_caption
 		FROM portfolio_entries
 		ORDER BY entry_type ASC, sort_order ASC, updated_at DESC
 	`)
@@ -140,7 +151,8 @@ func (h *Handler) HandlePublicPortfolio(w http.ResponseWriter, r *http.Request) 
 		for eRows.Next() {
 			var e Entry
 			var imageKey string
-			if eRows.Scan(&e.ID, &e.EntryType, &e.Title, &e.Subtitle, &e.Description, &e.SortOrder, &imageKey, &e.ImageCaption) == nil {
+			if eRows.Scan(&e.ID, &e.EntryType, &e.Title, &e.Subtitle, &e.Description, &e.TextDirection, &e.SortOrder, &imageKey, &e.ImageCaption) == nil {
+				e.TextDirection = normalizeDirection(e.TextDirection)
 				e.HasImage = imageKey != ""
 				entries = append(entries, e)
 			}
@@ -152,7 +164,7 @@ func (h *Handler) HandlePublicPortfolio(w http.ResponseWriter, r *http.Request) 
 	projIndex := make(map[string]int)
 	pRows, err := h.pool.Query(r.Context(), `
 		SELECT id::text, slug, name, description, tech_stack, github_url,
-		       live_url, live_url_label, allow_access_request, access_request_label, is_featured
+		       live_url, live_url_label, allow_access_request, access_request_label, is_featured, text_direction
 		FROM projects_services
 		WHERE (show_in_portfolio = TRUE OR access_mode = 'public') AND maintenance_mode = FALSE
 		ORDER BY created_at DESC
@@ -164,8 +176,9 @@ func (h *Handler) HandlePublicPortfolio(w http.ResponseWriter, r *http.Request) 
 			var stackRaw []byte
 			if pRows.Scan(
 				&p.ID, &p.Slug, &p.Name, &p.Description, &stackRaw, &p.GithubURL,
-				&p.LiveURL, &p.LiveURLLabel, &p.AllowAccessRequest, &p.AccessRequestLabel, &p.IsFeatured,
+				&p.LiveURL, &p.LiveURLLabel, &p.AllowAccessRequest, &p.AccessRequestLabel, &p.IsFeatured, &p.TextDirection,
 			) == nil {
+				p.TextDirection = normalizeDirection(p.TextDirection)
 				_ = json.Unmarshal(stackRaw, &p.TechStack)
 				if p.TechStack == nil {
 					p.TechStack = []string{}
@@ -330,8 +343,8 @@ func (h *Handler) HandleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 
 	if _, err := h.pool.Exec(r.Context(), `
 		UPDATE portfolio_profile
-		SET full_name = $1, headline = $2, hero_title = $3, bio_markdown = $4, social_links = $5, updated_at = NOW()
-	`, strings.TrimSpace(req.FullName), strings.TrimSpace(req.Headline), strings.TrimSpace(req.HeroTitle), req.BioMarkdown, socialJSON); err != nil {
+		SET full_name = $1, headline = $2, hero_title = $3, bio_markdown = $4, bio_direction = $5, social_links = $6, updated_at = NOW()
+	`, strings.TrimSpace(req.FullName), strings.TrimSpace(req.Headline), strings.TrimSpace(req.HeroTitle), req.BioMarkdown, normalizeDirection(req.BioDirection), socialJSON); err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, "failed to update profile")
 		return
 	}
@@ -600,10 +613,10 @@ func (h *Handler) HandleCreateEntry(w http.ResponseWriter, r *http.Request) {
 	}
 	var id string
 	err := h.pool.QueryRow(r.Context(), `
-		INSERT INTO portfolio_entries (entry_type, title, subtitle, description, sort_order)
-		VALUES ($1, $2, $3, $4, $5)
+		INSERT INTO portfolio_entries (entry_type, title, subtitle, description, text_direction, sort_order)
+		VALUES ($1, $2, $3, $4, $5, $6)
 		RETURNING id::text
-	`, req.EntryType, strings.TrimSpace(req.Title), strings.TrimSpace(req.Subtitle), req.Description, req.SortOrder).Scan(&id)
+	`, req.EntryType, strings.TrimSpace(req.Title), strings.TrimSpace(req.Subtitle), req.Description, normalizeDirection(req.TextDirection), req.SortOrder).Scan(&id)
 	if err != nil {
 		httpx.WriteError(w, http.StatusBadRequest, "failed to create entry")
 		return
@@ -621,9 +634,9 @@ func (h *Handler) HandleUpdateEntry(w http.ResponseWriter, r *http.Request) {
 	}
 	tag, err := h.pool.Exec(r.Context(), `
 		UPDATE portfolio_entries
-		SET entry_type = $1, title = $2, subtitle = $3, description = $4, sort_order = $5, updated_at = NOW()
-		WHERE id = $6
-	`, req.EntryType, strings.TrimSpace(req.Title), strings.TrimSpace(req.Subtitle), req.Description, req.SortOrder, id)
+		SET entry_type = $1, title = $2, subtitle = $3, description = $4, text_direction = $5, sort_order = $6, updated_at = NOW()
+		WHERE id = $7
+	`, req.EntryType, strings.TrimSpace(req.Title), strings.TrimSpace(req.Subtitle), req.Description, normalizeDirection(req.TextDirection), req.SortOrder, id)
 	if err != nil || tag.RowsAffected() == 0 {
 		httpx.WriteError(w, http.StatusBadRequest, "failed to update entry")
 		return
@@ -858,19 +871,20 @@ func (h *Handler) HandlePublicProjectBySlug(w http.ResponseWriter, r *http.Reque
 	err := h.pool.QueryRow(r.Context(), `
 		SELECT id::text, slug, name, description, content_markdown, content_source,
 		       github_synced_at, tech_stack, github_url,
-		       live_url, live_url_label, allow_access_request, access_request_label, is_featured
+		       live_url, live_url_label, allow_access_request, access_request_label, is_featured, text_direction
 		FROM projects_services
 		WHERE slug = $1 AND (show_in_portfolio = TRUE OR access_mode = 'public') AND maintenance_mode = FALSE
 		LIMIT 1
 	`, slug).Scan(
 		&p.ID, &p.Slug, &p.Name, &p.Description, &p.ContentMarkdown, &p.ContentSource,
 		&p.GithubSyncedAt, &stackRaw, &p.GithubURL,
-		&p.LiveURL, &p.LiveURLLabel, &p.AllowAccessRequest, &p.AccessRequestLabel, &p.IsFeatured,
+		&p.LiveURL, &p.LiveURLLabel, &p.AllowAccessRequest, &p.AccessRequestLabel, &p.IsFeatured, &p.TextDirection,
 	)
 	if err != nil {
 		httpx.WriteError(w, http.StatusNotFound, "project not found")
 		return
 	}
+	p.TextDirection = normalizeDirection(p.TextDirection)
 	_ = json.Unmarshal(stackRaw, &p.TechStack)
 	if p.TechStack == nil {
 		p.TechStack = []string{}
@@ -906,7 +920,7 @@ func (h *Handler) HandleAdminListProjects(w http.ResponseWriter, r *http.Request
 	rows, err := h.pool.Query(r.Context(), `
 		SELECT id::text, slug, name, description, content_markdown, content_source,
 		       github_synced_at, show_in_portfolio, tech_stack, github_url,
-		       live_url, live_url_label, allow_access_request, access_request_label, is_featured
+		       live_url, live_url_label, allow_access_request, access_request_label, is_featured, text_direction
 		FROM projects_services
 		ORDER BY created_at DESC
 	`)
@@ -924,8 +938,9 @@ func (h *Handler) HandleAdminListProjects(w http.ResponseWriter, r *http.Request
 		if rows.Scan(
 			&p.ID, &p.Slug, &p.Name, &p.Description, &p.ContentMarkdown, &p.ContentSource,
 			&p.GithubSyncedAt, &p.ShowInPortfolio, &stackRaw, &p.GithubURL,
-			&p.LiveURL, &p.LiveURLLabel, &p.AllowAccessRequest, &p.AccessRequestLabel, &p.IsFeatured,
+			&p.LiveURL, &p.LiveURLLabel, &p.AllowAccessRequest, &p.AccessRequestLabel, &p.IsFeatured, &p.TextDirection,
 		) == nil {
+			p.TextDirection = normalizeDirection(p.TextDirection)
 			_ = json.Unmarshal(stackRaw, &p.TechStack)
 			if p.TechStack == nil {
 				p.TechStack = []string{}
@@ -964,6 +979,7 @@ type updateProjectContentRequest struct {
 	AllowAccessRequest bool     `json:"allow_access_request"`
 	AccessRequestLabel string   `json:"access_request_label"`
 	IsFeatured         *bool    `json:"is_featured"`
+	TextDirection      string   `json:"text_direction"`
 	TechStack          []string `json:"tech_stack"`
 	ContentMarkdown    string   `json:"content_markdown"`
 	ContentSource      string   `json:"content_source"`
@@ -1009,15 +1025,16 @@ func (h *Handler) HandleAdminUpdateProject(w http.ResponseWriter, r *http.Reques
 		    allow_access_request = $5,
 		    access_request_label = $6,
 		    is_featured = $7,
-		    tech_stack = $8,
-		    content_markdown = $9,
-		    content_source = $10,
-		    show_in_portfolio = $11,
+		    text_direction = $8,
+		    tech_stack = $9,
+		    content_markdown = $10,
+		    content_source = $11,
+		    show_in_portfolio = $12,
 		    updated_at = NOW()
-		WHERE id = $12
+		WHERE id = $13
 	`, strings.TrimSpace(req.Description), strings.TrimSpace(req.GithubURL),
 		strings.TrimSpace(req.LiveURL), liveLabel, req.AllowAccessRequest, reqLabel, isFeatured,
-		stackJSON, req.ContentMarkdown, req.ContentSource, req.ShowInPortfolio, id)
+		normalizeDirection(req.TextDirection), stackJSON, req.ContentMarkdown, req.ContentSource, req.ShowInPortfolio, id)
 	if err != nil || tag.RowsAffected() == 0 {
 		httpx.WriteError(w, http.StatusBadRequest, "failed to update project content")
 		return

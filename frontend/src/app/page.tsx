@@ -33,6 +33,7 @@ interface Profile {
   headline: string;
   hero_title?: string;
   bio_markdown: string;
+  bio_direction?: "ltr" | "rtl";
   has_avatar?: boolean;
   has_resume: boolean;
   social_links: Record<string, string>;
@@ -44,6 +45,7 @@ interface Entry {
   title: string;
   subtitle: string;
   description: string;
+  text_direction?: "ltr" | "rtl";
   sort_order?: number;
   has_image?: boolean;
   image_caption?: string;
@@ -67,6 +69,7 @@ interface PublicProject {
   allow_access_request?: boolean;
   access_request_label?: string;
   is_featured?: boolean;
+  text_direction?: "ltr" | "rtl";
   media: MediaItem[];
 }
 
@@ -370,7 +373,12 @@ export default function PortfolioHomePage() {
               "Building resilient backend infrastructure and agentic AI systems."}
           </h1>
 
-          <div className="max-w-2xl text-base leading-relaxed text-muted sm:text-lg [&_p]:text-base [&_p]:leading-relaxed [&_p]:text-muted sm:[&_p]:text-lg">
+          <div
+            dir={profile.bio_direction === "rtl" ? "rtl" : "ltr"}
+            className={`max-w-2xl text-base leading-relaxed text-muted sm:text-lg [&_p]:text-base [&_p]:leading-relaxed [&_p]:text-muted sm:[&_p]:text-lg ${
+              profile.bio_direction === "rtl" ? "font-fa" : ""
+            }`}
+          >
             <MarkdownRenderer content={profile.bio_markdown} />
           </div>
 
@@ -451,15 +459,20 @@ export default function PortfolioHomePage() {
                         )}
                       </div>
 
-                      <Link
-                        href={`/projects/${project.slug}`}
-                        className="block text-lg font-semibold tracking-tight text-primary transition hover:text-accent"
+                      <div
+                        dir={project.text_direction === "rtl" ? "rtl" : "ltr"}
+                        className={project.text_direction === "rtl" ? "font-fa" : ""}
                       >
-                        {project.name}
-                      </Link>
-                      <p className="mt-2 text-sm leading-relaxed text-muted">
-                        {project.description}
-                      </p>
+                        <Link
+                          href={`/projects/${project.slug}`}
+                          className="block text-lg font-semibold tracking-tight text-primary transition hover:text-accent"
+                        >
+                          {project.name}
+                        </Link>
+                        <p className="mt-2 text-sm leading-relaxed text-muted">
+                          {project.description}
+                        </p>
+                      </div>
 
                       {previewMedia.length > 0 && (
                         <div className="mt-5 space-y-2">
@@ -694,7 +707,11 @@ export default function PortfolioHomePage() {
                   </div>
                   <div className="relative space-y-5 border-l border-white/10 pl-5">
                     {(expandedCards.experience ? experiences : experiences.slice(0, 4)).map((e) => (
-                      <div key={e.id} className="relative">
+                      <div
+                        key={e.id}
+                        dir={e.text_direction === "rtl" ? "rtl" : "ltr"}
+                        className={`relative ${e.text_direction === "rtl" ? "font-fa" : ""}`}
+                      >
                         <span className="absolute -left-[25px] top-1.5 h-2 w-2 rounded-full border border-accent bg-canvas" />
                         <p className="text-sm font-medium text-primary">{e.title}</p>
                         {e.subtitle && (
@@ -734,7 +751,10 @@ export default function PortfolioHomePage() {
                     {(expandedCards.skills ? skills : skills.slice(0, 4)).map((s) => (
                       <div
                         key={s.id}
-                        className="rounded-xl border border-white/[0.06] bg-canvas/60 px-4 py-3"
+                        dir={s.text_direction === "rtl" ? "rtl" : "ltr"}
+                        className={`rounded-xl border border-white/[0.06] bg-canvas/60 px-4 py-3 ${
+                          s.text_direction === "rtl" ? "font-fa" : ""
+                        }`}
                       >
                         <p className="text-xs font-semibold text-primary">{s.title}</p>
                         {s.subtitle && (
@@ -772,7 +792,11 @@ export default function PortfolioHomePage() {
                   </div>
                   <div className="space-y-4">
                     {(expandedCards.education ? education : education.slice(0, 4)).map((ed) => (
-                      <div key={ed.id}>
+                      <div
+                        key={ed.id}
+                        dir={ed.text_direction === "rtl" ? "rtl" : "ltr"}
+                        className={ed.text_direction === "rtl" ? "font-fa" : ""}
+                      >
                         <p className="text-sm font-medium text-primary">{ed.title}</p>
                         {ed.subtitle && (
                           <p className="mt-0.5 font-mono text-xs text-muted">{ed.subtitle}</p>
@@ -810,7 +834,11 @@ export default function PortfolioHomePage() {
                   <div className="space-y-4">
                     {(expandedCards.achievements ? achievements : achievements.slice(0, 4)).map(
                       (a) => (
-                        <div key={a.id}>
+                        <div
+                          key={a.id}
+                          dir={a.text_direction === "rtl" ? "rtl" : "ltr"}
+                          className={a.text_direction === "rtl" ? "font-fa" : ""}
+                        >
                           <p className="text-sm font-medium text-primary">{a.title}</p>
                           {a.subtitle && (
                             <p className="mt-0.5 font-mono text-xs text-info">{a.subtitle}</p>

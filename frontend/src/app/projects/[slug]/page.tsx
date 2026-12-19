@@ -28,6 +28,7 @@ interface ProjectDetail {
   live_url_label?: string;
   allow_access_request?: boolean;
   access_request_label?: string;
+  text_direction?: "ltr" | "rtl";
   media: MediaItem[];
 }
 
@@ -149,7 +150,12 @@ export default function PublicProjectCaseStudyPage() {
               </h1>
 
               {project.description && (
-                <p className="max-w-2xl text-base leading-relaxed text-muted">
+                <p
+                  dir={project.text_direction === "rtl" ? "rtl" : "ltr"}
+                  className={`max-w-2xl text-base leading-relaxed text-muted ${
+                    project.text_direction === "rtl" ? "font-fa" : ""
+                  }`}
+                >
                   {project.description}
                 </p>
               )}
@@ -215,7 +221,12 @@ export default function PublicProjectCaseStudyPage() {
               </section>
             )}
 
-            <section className="glass-card rounded-2xl p-6 sm:p-8">
+            <section
+              dir={project.text_direction === "rtl" ? "rtl" : "ltr"}
+              className={`glass-card rounded-2xl p-6 sm:p-8 ${
+                project.text_direction === "rtl" ? "font-fa" : ""
+              }`}
+            >
               <MarkdownRenderer content={project.content_markdown} />
             </section>
           </motion.article>

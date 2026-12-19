@@ -167,9 +167,10 @@ func (h *Handler) HandleAdminListAccessRequests(w http.ResponseWriter, r *http.R
 }
 
 type approveRequestBody struct {
-	MaxUses   int    `json:"max_uses"`
-	ValidDays int    `json:"valid_days"`
-	AdminNote string `json:"admin_note"`
+	MaxUses           int      `json:"max_uses"`
+	ValidDays         int      `json:"valid_days"`
+	AdminNote         string   `json:"admin_note"`
+	AllowedServiceIDs []string `json:"allowed_service_ids"`
 }
 
 // HandleAdminApproveAccessRequest approves a request and generates a scoped Recruiter Pass.
@@ -206,7 +207,23 @@ func (h *Handler) HandleAdminApproveAccessRequest(w http.ResponseWriter, r *http
 	tokenHash := crypto.HashToken(rawToken)
 	expiresAt := time.Now().UTC().Add(time.Duration(req.ValidDays) * 24 * time.Hour)
 	label := strings.TrimSpace(requesterName) + " (" + strings.TrimSpace(projectName) + ")"
-	svcJSON, _ := json.Marshal([]string{serviceID})
+
+	seen := make(map[string]struct{})
+	allowed := make([]string, 0, len(req.AllowedServiceIDs))
+	for _, rawID := range req.AllowedServiceIDs {
+		trimmed := strings.TrimSpace(rawID)
+		if trimmed == "" {
+			continue
+		}
+		if _, dup := seen[trimmed]; !dup {
+			seen[trimmed] = struct{}{}
+			allowed = append(allowed, trimmed)
+		}
+	}
+	if len(allowed) == 0 {
+		allowed = []string{serviceID}
+	}
+	svcJSON, _ := json.Marshal(allowed)
 
 	var passID string
 	err = h.pool.QueryRow(r.Context(), `
@@ -239,17 +256,19 @@ func (h *Handler) HandleAdminApproveAccessRequest(w http.ResponseWriter, r *http
 		TargetID:    id,
 		IPAddress:   httpx.ClientIP(r),
 		Metadata: map[string]any{
-			"recruiter_pass_id": passID,
-			"project_name":      projectName,
+			"recruiter_pass_id":   passID,
+			"project_name":        projectName,
+			"allowed_service_ids": allowed,
 		},
 	})
 
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
-		"status":     "approved",
-		"pass_id":    passID,
-		"token":      rawToken,
-		"path":       "/pass/" + rawToken,
-		"expires_at": expiresAt,
+		"status":              "approved",
+		"pass_id":             passID,
+		"token":               rawToken,
+		"path":                "/pass/" + rawToken,
+		"expires_at":          expiresAt,
+		"allowed_service_ids": allowed,
 	})
 }
 

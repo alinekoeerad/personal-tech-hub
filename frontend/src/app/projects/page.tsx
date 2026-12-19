@@ -24,6 +24,7 @@ interface PublicProject {
   allow_access_request?: boolean;
   access_request_label?: string;
   is_featured?: boolean;
+  text_direction?: "ltr" | "rtl";
   media: MediaItem[];
 }
 
@@ -179,15 +180,20 @@ export default function ProjectsArchivePage() {
                       )}
                     </div>
 
-                    <Link
-                      href={`/projects/${project.slug}`}
-                      className="block text-lg font-semibold tracking-tight text-primary transition hover:text-accent"
+                    <div
+                      dir={project.text_direction === "rtl" ? "rtl" : "ltr"}
+                      className={project.text_direction === "rtl" ? "font-fa" : ""}
                     >
-                      {project.name}
-                    </Link>
-                    <p className="mt-2 text-sm leading-relaxed text-muted">
-                      {project.description}
-                    </p>
+                      <Link
+                        href={`/projects/${project.slug}`}
+                        className="block text-lg font-semibold tracking-tight text-primary transition hover:text-accent"
+                      >
+                        {project.name}
+                      </Link>
+                      <p className="mt-2 text-sm leading-relaxed text-muted">
+                        {project.description}
+                      </p>
+                    </div>
 
                     {preview && preview.media_type === "image" && (
                       <Link
