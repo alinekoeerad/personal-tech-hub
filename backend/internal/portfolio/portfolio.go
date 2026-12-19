@@ -29,6 +29,7 @@ type Profile struct {
 	HeroTitle   string            `json:"hero_title"`
 	BioMarkdown string            `json:"bio_markdown"`
 	HasAvatar   bool              `json:"has_avatar"`
+	HasLogo     bool              `json:"has_logo"`
 	HasResume   bool              `json:"has_resume"`
 	SocialLinks map[string]string `json:"social_links"`
 }
@@ -107,19 +108,20 @@ func NewHandler(pool *pgxpool.Pool, storage *storage.Client, cfg config.Config, 
 // HandlePublicPortfolio returns public profile, entries, and showcase projects (Stealth Showcase).
 func (h *Handler) HandlePublicPortfolio(w http.ResponseWriter, r *http.Request) {
 	var prof Profile
-	var avatarKey, resumeKey string
+	var avatarKey, logoKey, resumeKey string
 	var socialRaw []byte
 
 	err := h.pool.QueryRow(r.Context(), `
-		SELECT full_name, headline, hero_title, bio_markdown, avatar_s3_key, resume_pdf_s3_key, social_links
+		SELECT full_name, headline, hero_title, bio_markdown, avatar_s3_key, logo_s3_key, resume_pdf_s3_key, social_links
 		FROM portfolio_profile
 		LIMIT 1
-	`).Scan(&prof.FullName, &prof.Headline, &prof.HeroTitle, &prof.BioMarkdown, &avatarKey, &resumeKey, &socialRaw)
+	`).Scan(&prof.FullName, &prof.Headline, &prof.HeroTitle, &prof.BioMarkdown, &avatarKey, &logoKey, &resumeKey, &socialRaw)
 	if err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, "failed to load portfolio profile")
 		return
 	}
 	prof.HasAvatar = avatarKey != ""
+	prof.HasLogo = logoKey != ""
 	prof.HasResume = resumeKey != ""
 	_ = json.Unmarshal(socialRaw, &prof.SocialLinks)
 	if prof.SocialLinks == nil {
@@ -378,6 +380,109 @@ func (h *Handler) HandleDeleteAvatar(w http.ResponseWriter, r *http.Request) {
 		ActorUserID: &actor.ID,
 		ActorType:   "admin",
 		Action:      "PORTFOLIO_AVATAR_DELETED",
+		IPAddress:   httpx.ClientIP(r),
+	})
+
+	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+}
+
+// HandlePublicLogo streams the custom brand logo from S3/Silo when uploaded.
+func (h *Handler) HandlePublicLogo(w http.ResponseWriter, r *http.Request) {
+	if h.storage == nil {
+		httpx.WriteError(w, http.StatusServiceUnavailable, "object storage unavailable")
+		return
+	}
+	var key, mimeType string
+	if err := h.pool.QueryRow(r.Context(), `SELECT logo_s3_key, logo_mime_type FROM portfolio_profile LIMIT 1`).Scan(&key, &mimeType); err != nil || key == "" {
+		httpx.WriteError(w, http.StatusNotFound, "custom logo not uploaded")
+		return
+	}
+	obj, err := h.storage.GetObject(r.Context(), key)
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "failed to open logo")
+		return
+	}
+	defer func() { _ = obj.Close() }()
+
+	if mimeType == "" {
+		mimeType = "image/png"
+	}
+	w.Header().Set("Content-Type", mimeType)
+	w.Header().Set("Cache-Control", "public, max-age=60")
+	_, _ = io.Copy(w, obj)
+}
+
+// HandleUploadLogo uploads or replaces the custom brand logo in S3/Silo.
+func (h *Handler) HandleUploadLogo(w http.ResponseWriter, r *http.Request) {
+	if h.storage == nil {
+		httpx.WriteError(w, http.StatusServiceUnavailable, "object storage unavailable")
+		return
+	}
+	actor, _ := auth.CurrentUser(r.Context())
+	if err := r.ParseMultipartForm(10 << 20); err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid upload")
+		return
+	}
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "file is required")
+		return
+	}
+	defer func() { _ = file.Close() }()
+
+	mimeType := header.Header.Get("Content-Type")
+	if !strings.HasPrefix(mimeType, "image/") {
+		httpx.WriteError(w, http.StatusBadRequest, "only image files are allowed")
+		return
+	}
+
+	var prevKey string
+	_ = h.pool.QueryRow(r.Context(), `SELECT logo_s3_key FROM portfolio_profile LIMIT 1`).Scan(&prevKey)
+
+	s3Key := fmt.Sprintf("portfolio/logo-%d-%s", time.Now().UTC().Unix(), filepath.Base(header.Filename))
+	if err := h.storage.PutObject(r.Context(), s3Key, file, header.Size, mimeType); err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "failed to upload logo")
+		return
+	}
+
+	if _, err := h.pool.Exec(r.Context(), `UPDATE portfolio_profile SET logo_s3_key = $1, logo_mime_type = $2, updated_at = NOW()`, s3Key, mimeType); err != nil {
+		_ = h.storage.DeleteObject(r.Context(), s3Key)
+		httpx.WriteError(w, http.StatusInternalServerError, "failed to save logo key")
+		return
+	}
+
+	if prevKey != "" && prevKey != s3Key {
+		_ = h.storage.DeleteObject(r.Context(), prevKey)
+	}
+
+	audit.Record(r.Context(), h.pool, h.logger, audit.Entry{
+		ActorUserID: &actor.ID,
+		ActorType:   "admin",
+		Action:      "PORTFOLIO_LOGO_UPDATED",
+		IPAddress:   httpx.ClientIP(r),
+	})
+
+	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "uploaded"})
+}
+
+// HandleDeleteLogo clears the custom brand logo so the built-in default logo is used.
+func (h *Handler) HandleDeleteLogo(w http.ResponseWriter, r *http.Request) {
+	actor, _ := auth.CurrentUser(r.Context())
+	var prevKey string
+	_ = h.pool.QueryRow(r.Context(), `SELECT logo_s3_key FROM portfolio_profile LIMIT 1`).Scan(&prevKey)
+
+	if _, err := h.pool.Exec(r.Context(), `UPDATE portfolio_profile SET logo_s3_key = '', logo_mime_type = '', updated_at = NOW()`); err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "failed to clear logo")
+		return
+	}
+	if prevKey != "" && h.storage != nil {
+		_ = h.storage.DeleteObject(r.Context(), prevKey)
+	}
+
+	audit.Record(r.Context(), h.pool, h.logger, audit.Entry{
+		ActorUserID: &actor.ID,
+		ActorType:   "admin",
+		Action:      "PORTFOLIO_LOGO_DELETED",
 		IPAddress:   httpx.ClientIP(r),
 	})
 

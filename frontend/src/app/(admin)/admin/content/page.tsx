@@ -83,6 +83,9 @@ export default function AdminContentCMSPage() {
   const [hasAvatar, setHasAvatar] = useState(false);
   const [avatarBust, setAvatarBust] = useState(() => Date.now());
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
+  const [hasLogo, setHasLogo] = useState(false);
+  const [logoBust, setLogoBust] = useState(() => Date.now());
+  const [logoFile, setLogoFile] = useState<File | null>(null);
   const [resumeFile, setResumeFile] = useState<File | null>(null);
 
   // Entries state
@@ -161,6 +164,7 @@ export default function AdminContentCMSPage() {
             hero_title?: string;
             bio_markdown: string;
             has_avatar?: boolean;
+            has_logo?: boolean;
             social_links: Record<string, string>;
           };
           entries: Entry[];
@@ -172,6 +176,7 @@ export default function AdminContentCMSPage() {
       setHeroTitle(pubRes.profile.hero_title || "");
       setBio(pubRes.profile.bio_markdown);
       setHasAvatar(Boolean(pubRes.profile.has_avatar));
+      setHasLogo(Boolean(pubRes.profile.has_logo));
       setGithub(pubRes.profile.social_links?.github || "");
       setLinkedin(pubRes.profile.social_links?.linkedin || "");
       setEmail(pubRes.profile.social_links?.email || "");
@@ -257,6 +262,39 @@ export default function AdminContentCMSPage() {
       toast.info("Profile photo removed.");
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Failed to remove avatar");
+    }
+  }
+
+  async function uploadLogo(e: FormEvent) {
+    e.preventDefault();
+    if (!logoFile) return;
+    const form = new FormData();
+    form.append("file", logoFile);
+    const res = await fetch("/api/v1/admin/content/logo", {
+      method: "POST",
+      credentials: "include",
+      body: form,
+    });
+    if (!res.ok) {
+      toast.error("Brand logo upload failed");
+      return;
+    }
+    setLogoFile(null);
+    setHasLogo(true);
+    setLogoBust(Date.now());
+    window.dispatchEvent(new Event("pth-logo-updated"));
+    toast.success("Brand logo updated.");
+  }
+
+  async function deleteLogo() {
+    try {
+      await apiFetch("/api/v1/admin/content/logo", { method: "DELETE" });
+      setHasLogo(false);
+      setLogoBust(Date.now());
+      window.dispatchEvent(new Event("pth-logo-updated"));
+      toast.info("Reverted to default brand logo.");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to reset brand logo");
     }
   }
 
@@ -634,6 +672,50 @@ export default function AdminContentCMSPage() {
               className="btn-press inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent/90"
             >
               <Save className="h-3.5 w-3.5" /> Save Profile
+            </button>
+          </form>
+
+          <form onSubmit={uploadLogo} className="admin-card space-y-4 rounded-2xl p-6">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ImageIcon className="h-4 w-4 text-accent" />
+                <h3 className="text-sm font-semibold text-primary">Brand Logo</h3>
+              </div>
+              {hasLogo && (
+                <button
+                  type="button"
+                  onClick={deleteLogo}
+                  className="inline-flex items-center gap-1 rounded-lg border border-critical/30 bg-critical/10 px-2.5 py-1 text-[11px] font-medium text-critical hover:bg-critical/20"
+                >
+                  <Trash2 className="h-3 w-3" /> Reset to Default
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-4">
+              <img
+                src={hasLogo ? `/api/v1/public/logo?t=${logoBust}` : "/logo.png"}
+                alt="Active brand logo"
+                className="h-14 w-14 rounded-xl border border-white/10 bg-canvas object-contain p-1.5"
+              />
+              <span className="font-mono text-xs text-muted">
+                {hasLogo ? "Custom logo active" : "Default built-in logo"}
+              </span>
+            </div>
+
+            <Dropzone
+              file={logoFile}
+              onFileSelect={setLogoFile}
+              accept="image/png,image/svg+xml,image/webp,image/jpeg"
+              label="Drop a new brand logo here or click to browse"
+              hint="Updates header, footer, portal, and admin logos immediately (PNG, SVG, WebP)"
+            />
+            <button
+              type="submit"
+              disabled={!logoFile}
+              className="btn-press rounded-xl border border-accent/30 bg-accent/15 px-4 py-2 text-xs font-medium text-accent hover:bg-accent/25 disabled:opacity-50"
+            >
+              Upload Brand Logo
             </button>
           </form>
 

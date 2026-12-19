@@ -1,0 +1,3 @@
+ALTER TABLE portfolio_profile
+    ADD COLUMN IF NOT EXISTS logo_s3_key TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS logo_mime_type TEXT NOT NULL DEFAULT '';
