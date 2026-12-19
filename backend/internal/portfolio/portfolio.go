@@ -255,7 +255,37 @@ func (h *Handler) HandlePublicResume(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.Copy(w, obj)
 }
 
-// HandlePublicMedia streams a project's image or demo video from S3/Silo.
+func inferMediaMime(filenameOrKey, storedMime string) string {
+	m := strings.TrimSpace(storedMime)
+	if m != "" && m != "application/octet-stream" {
+		return m
+	}
+	switch strings.ToLower(filepath.Ext(filenameOrKey)) {
+	case ".mp4", ".m4v", ".mov":
+		return "video/mp4"
+	case ".webm":
+		return "video/webm"
+	case ".ogg", ".ogv":
+		return "video/ogg"
+	case ".png":
+		return "image/png"
+	case ".jpg", ".jpeg":
+		return "image/jpeg"
+	case ".webp":
+		return "image/webp"
+	case ".gif":
+		return "image/gif"
+	case ".svg":
+		return "image/svg+xml"
+	default:
+		if m != "" {
+			return m
+		}
+		return "application/octet-stream"
+	}
+}
+
+// HandlePublicMedia streams a project's image or demo video from S3/Silo with HTTP Range support.
 func (h *Handler) HandlePublicMedia(w http.ResponseWriter, r *http.Request) {
 	if h.storage == nil {
 		httpx.WriteError(w, http.StatusServiceUnavailable, "object storage unavailable")
@@ -273,15 +303,16 @@ func (h *Handler) HandlePublicMedia(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusNotFound, "media not found")
 		return
 	}
-	obj, err := h.storage.GetObject(r.Context(), s3Key)
+	obj, modTime, err := h.storage.GetSeekableObject(r.Context(), s3Key)
 	if err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, "failed to open media")
 		return
 	}
 	defer func() { _ = obj.Close() }()
 
-	w.Header().Set("Content-Type", mimeType)
-	_, _ = io.Copy(w, obj)
+	w.Header().Set("Content-Type", inferMediaMime(s3Key, mimeType))
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	http.ServeContent(w, r, filepath.Base(s3Key), modTime, obj)
 }
 
 // HandleUpdateProfile updates the public portfolio profile.
@@ -732,13 +763,10 @@ func (h *Handler) HandleUploadProjectMedia(w http.ResponseWriter, r *http.Reques
 	}
 	defer func() { _ = file.Close() }()
 
-	mimeType := header.Header.Get("Content-Type")
+	mimeType := inferMediaMime(header.Filename, header.Header.Get("Content-Type"))
 	mediaType := "image"
 	if strings.HasPrefix(mimeType, "video/") {
 		mediaType = "video"
-	}
-	if mimeType == "" {
-		mimeType = "application/octet-stream"
 	}
 
 	sortOrder, err := strconv.Atoi(strings.TrimSpace(r.FormValue("sort_order")))

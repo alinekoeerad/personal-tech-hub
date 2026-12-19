@@ -203,17 +203,14 @@ func (h *Handler) HandlePublicGarageMedia(w http.ResponseWriter, r *http.Request
 		httpx.WriteError(w, http.StatusNotFound, "media not found")
 		return
 	}
-	obj, err := h.storage.GetObject(r.Context(), key)
+	obj, modTime, err := h.storage.GetSeekableObject(r.Context(), key)
 	if err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, "failed to open media")
 		return
 	}
 	defer func() { _ = obj.Close() }()
 
-	if mimeType == "" {
-		mimeType = "application/octet-stream"
-	}
-	w.Header().Set("Content-Type", mimeType)
+	w.Header().Set("Content-Type", inferMediaMime(key, mimeType))
 	if mediaType == "file" {
 		dlName := filename
 		if dlName == "" {
@@ -222,7 +219,7 @@ func (h *Handler) HandlePublicGarageMedia(w http.ResponseWriter, r *http.Request
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, strings.ReplaceAll(dlName, `"`, "")))
 	}
 	w.Header().Set("Cache-Control", "public, max-age=300")
-	_, _ = io.Copy(w, obj)
+	http.ServeContent(w, r, filepath.Base(key), modTime, obj)
 }
 
 // HandleAdminListGarage lists all Garage posts (drafts and published) with their media.
@@ -550,16 +547,13 @@ func (h *Handler) HandleAdminUploadGarageMedia(w http.ResponseWriter, r *http.Re
 	}
 	defer func() { _ = file.Close() }()
 
-	mimeType := header.Header.Get("Content-Type")
+	mimeType := inferMediaMime(header.Filename, header.Header.Get("Content-Type"))
 	mediaType := "file"
 	switch {
 	case strings.HasPrefix(mimeType, "image/"):
 		mediaType = "image"
 	case strings.HasPrefix(mimeType, "video/"):
 		mediaType = "video"
-	}
-	if mimeType == "" {
-		mimeType = "application/octet-stream"
 	}
 
 	baseName := filepath.Base(header.Filename)

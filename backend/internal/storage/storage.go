@@ -101,6 +101,20 @@ func (c *Client) GetObject(ctx context.Context, key string) (io.ReadCloser, erro
 	return c.s3.GetObject(ctx, c.bucket, key, minio.GetObjectOptions{})
 }
 
+// GetSeekableObject opens a seekable S3 reader (supporting HTTP Range requests) and returns its last-modified time.
+func (c *Client) GetSeekableObject(ctx context.Context, key string) (io.ReadSeekCloser, time.Time, error) {
+	obj, err := c.s3.GetObject(ctx, c.bucket, key, minio.GetObjectOptions{})
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	info, err := obj.Stat()
+	if err != nil {
+		_ = obj.Close()
+		return nil, time.Time{}, err
+	}
+	return obj, info.LastModified, nil
+}
+
 // DeleteObject removes an object from S3-compatible storage.
 func (c *Client) DeleteObject(ctx context.Context, key string) error {
 	return c.s3.RemoveObject(ctx, c.bucket, key, minio.RemoveObjectOptions{})

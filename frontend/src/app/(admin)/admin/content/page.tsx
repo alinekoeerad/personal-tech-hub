@@ -1551,6 +1551,8 @@ export default function AdminContentCMSPage() {
                         {m.media_type === "video" ? (
                           <video
                             controls
+                            playsInline
+                            preload="metadata"
                             className="h-44 w-full bg-black object-contain"
                             src={`/api/v1/public/media/${m.id}`}
                           />

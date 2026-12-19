@@ -468,6 +468,8 @@ export default function PortfolioHomePage() {
                               <video
                                 key={m.id}
                                 controls
+                                playsInline
+                                preload="metadata"
                                 className="w-full rounded-xl border border-white/10 bg-canvas"
                                 src={`/api/v1/public/media/${m.id}`}
                               />

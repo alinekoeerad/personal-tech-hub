@@ -270,6 +270,8 @@ export default function GaragePostPage() {
                         <div key={m.id} className="glass-card overflow-hidden rounded-2xl p-2">
                           <video
                             controls
+                            playsInline
+                            preload="metadata"
                             className="w-full rounded-xl bg-canvas"
                             src={`/api/v1/public/garage-media/${m.id}`}
                           />
