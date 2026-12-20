@@ -131,9 +131,8 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps) {
             const align = (props as { align?: string }).align;
             return (
               <h1
-                className={`mt-8 border-b border-white/[0.08] pb-2 text-2xl font-semibold tracking-tight text-primary first:mt-0 ${
-                  align === "center" ? "text-center" : ""
-                }`}
+                className={`mt-8 border-b border-white/[0.08] pb-2 text-2xl font-semibold tracking-tight text-primary first:mt-0 ${align === "center" ? "text-center" : ""
+                  }`}
               >
                 {children}
               </h1>
@@ -151,9 +150,8 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps) {
             const align = (props as { align?: string }).align;
             return (
               <p
-                className={`leading-7 text-muted ${
-                  align === "center" ? "flex flex-wrap items-center justify-center gap-2 text-center" : ""
-                }`}
+                className={`leading-7 text-muted ${align === "center" ? "flex flex-wrap items-center justify-center gap-2 text-center" : ""
+                  }`}
               >
                 {children}
               </p>

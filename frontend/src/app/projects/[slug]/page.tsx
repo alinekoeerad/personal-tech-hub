@@ -152,9 +152,8 @@ export default function PublicProjectCaseStudyPage() {
               {project.description && (
                 <p
                   dir={project.text_direction === "rtl" ? "rtl" : "ltr"}
-                  className={`max-w-2xl text-base leading-relaxed text-muted ${
-                    project.text_direction === "rtl" ? "font-fa" : ""
-                  }`}
+                  className={`max-w-2xl text-base leading-relaxed text-muted ${project.text_direction === "rtl" ? "font-fa" : ""
+                    }`}
                 >
                   {project.description}
                 </p>
@@ -223,9 +222,8 @@ export default function PublicProjectCaseStudyPage() {
 
             <section
               dir={project.text_direction === "rtl" ? "rtl" : "ltr"}
-              className={`glass-card rounded-2xl p-6 sm:p-8 ${
-                project.text_direction === "rtl" ? "font-fa" : ""
-              }`}
+              className={`glass-card rounded-2xl p-6 sm:p-8 ${project.text_direction === "rtl" ? "font-fa" : ""
+                }`}
             >
               <MarkdownRenderer content={project.content_markdown} />
             </section>

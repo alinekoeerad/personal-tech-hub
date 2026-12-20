@@ -123,6 +123,7 @@ body {
 }
 
 @media (prefers-reduced-transparency: reduce) {
+
   .glass-panel,
   .glass-card {
     background: #111114;
@@ -135,6 +136,7 @@ body {
   html {
     scroll-behavior: auto;
   }
+
   *,
   *::before,
   *::after {
