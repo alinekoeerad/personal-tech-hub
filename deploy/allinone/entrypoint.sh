@@ -64,6 +64,21 @@ if ! PGPASSWORD="$INTERNAL_PG_PASS" psql -h /tmp/pgsock -p 5432 -U pth_user -d p
   PGPASSWORD="$INTERNAL_PG_PASS" createdb -h /tmp/pgsock -p 5432 -U pth_user personal_tech_hub
 fi
 
+if [ -f "$DATA_DIR/restore.sql" ]; then
+  echo "[pth] Restoring PostgreSQL database from $DATA_DIR/restore.sql..."
+  PGPASSWORD="$INTERNAL_PG_PASS" psql -h /tmp/pgsock -p 5432 -U pth_user -d personal_tech_hub -v ON_ERROR_STOP=0 -f "$DATA_DIR/restore.sql"
+  mv "$DATA_DIR/restore.sql" "$DATA_DIR/restore.sql.done"
+  echo "[pth] Database restore complete."
+fi
+
+if [ -f "$DATA_DIR/restore_minio.tar.gz" ]; then
+  echo "[pth] Restoring MinIO data from $DATA_DIR/restore_minio.tar.gz..."
+  rm -rf "$DATA_DIR/minio"/* "$DATA_DIR/minio"/.[!.]* 2>/dev/null || true
+  tar -xzf "$DATA_DIR/restore_minio.tar.gz" -C "$DATA_DIR/minio"
+  mv "$DATA_DIR/restore_minio.tar.gz" "$DATA_DIR/restore_minio.tar.gz.done"
+  echo "[pth] MinIO restore complete."
+fi
+
 echo "[pth] Starting Redis..."
 redis-server \
   --bind 127.0.0.1 \
