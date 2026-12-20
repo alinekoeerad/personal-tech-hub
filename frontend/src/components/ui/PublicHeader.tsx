@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { FileDown, Search } from "lucide-react";
+import { FileDown, Menu, Search, X } from "lucide-react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { PublicCommandPalette } from "@/components/ui/PublicCommandPalette";
 
@@ -45,6 +45,20 @@ export function PublicHeader({
   const [projects, setProjects] = useState<PaletteProject[]>([]);
   const [garagePosts, setGaragePosts] = useState<PaletteGaragePost[]>([]);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileOpen]);
 
   useEffect(() => {
     if (managedExternally) return;
@@ -107,7 +121,7 @@ export function PublicHeader({
             <span className="truncate">{displayName}</span>
           </Link>
 
-          <nav className="flex shrink-0 items-center gap-4 text-xs font-medium text-muted sm:gap-5">
+          <nav className="hidden shrink-0 items-center gap-5 text-xs font-medium text-muted md:flex">
             <Link
               href={isHome ? "#projects" : "/projects"}
               className={`inline-flex items-center gap-1.5 transition hover:text-primary ${
@@ -130,7 +144,7 @@ export function PublicHeader({
 
             <Link
               href={isHome ? "#experience" : "/#experience"}
-              className={`hidden items-center gap-1.5 transition hover:text-primary sm:inline-flex ${
+              className={`inline-flex items-center gap-1.5 transition hover:text-primary ${
                 isExperienceActive ? "text-primary" : ""
               }`}
             >
@@ -141,7 +155,7 @@ export function PublicHeader({
             {showContact && (
               <Link
                 href={isHome ? "#contact" : "/#contact"}
-                className={`hidden items-center gap-1.5 transition hover:text-primary md:inline-flex ${
+                className={`inline-flex items-center gap-1.5 transition hover:text-primary ${
                   isContactActive ? "text-primary" : ""
                 }`}
               >
@@ -157,7 +171,7 @@ export function PublicHeader({
               aria-label="Quick search"
             >
               <Search className="h-3.5 w-3.5" />
-              <kbd className="hidden text-[10px] text-muted/80 sm:inline">Ctrl K</kbd>
+              <kbd className="text-[10px] text-muted/80">Ctrl K</kbd>
             </button>
 
             {showResume && (
@@ -168,13 +182,113 @@ export function PublicHeader({
                 className="btn-press inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3.5 py-1.5 text-xs font-medium text-primary hover:bg-white/[0.1]"
               >
                 <FileDown className="h-3.5 w-3.5 text-accent" />
-                <span className="hidden sm:inline">Resume PDF</span>
-                <span className="sm:hidden">CV</span>
+                <span>Resume PDF</span>
               </a>
             )}
           </nav>
+
+          <div className="flex shrink-0 items-center gap-2 md:hidden">
+            <button
+              type="button"
+              onClick={handleOpenSearch}
+              className="btn-press inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-muted hover:border-white/20 hover:text-primary"
+              aria-label="Quick search"
+            >
+              <Search className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMobileOpen((prev) => !prev)}
+              aria-expanded={mobileOpen}
+              aria-label="Toggle menu"
+              className="btn-press inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-primary hover:border-white/20"
+            >
+              {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            </button>
+          </div>
         </div>
       </header>
+
+      {mobileOpen && (
+        <>
+          <div
+            onClick={() => setMobileOpen(false)}
+            className="fixed inset-0 top-16 z-30 bg-black/55 backdrop-blur-[2px] md:hidden"
+          />
+          <nav
+            aria-label="Mobile navigation"
+            className="fixed inset-x-0 top-16 z-40 space-y-1.5 border-b border-white/[0.08] bg-canvas/95 px-6 py-4 backdrop-blur-xl md:hidden"
+          >
+            <Link
+              href={isHome ? "#projects" : "/projects"}
+              onClick={() => setMobileOpen(false)}
+              className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
+                isProjectsActive
+                  ? "bg-white/[0.08] text-primary"
+                  : "text-muted hover:bg-white/[0.04] hover:text-primary"
+              }`}
+            >
+              <span>Projects</span>
+              {isProjectsActive && <span className="h-1.5 w-1.5 rounded-full bg-accent" />}
+            </Link>
+
+            <Link
+              href="/garage"
+              onClick={() => setMobileOpen(false)}
+              className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
+                isGarageActive
+                  ? "bg-white/[0.08] text-primary"
+                  : "text-muted hover:bg-white/[0.04] hover:text-primary"
+              }`}
+            >
+              <span>Garage</span>
+              {isGarageActive && <span className="h-1.5 w-1.5 rounded-full bg-accent" />}
+            </Link>
+
+            <Link
+              href={isHome ? "#experience" : "/#experience"}
+              onClick={() => setMobileOpen(false)}
+              className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
+                isExperienceActive
+                  ? "bg-white/[0.08] text-primary"
+                  : "text-muted hover:bg-white/[0.04] hover:text-primary"
+              }`}
+            >
+              <span>Experience</span>
+              {isExperienceActive && <span className="h-1.5 w-1.5 rounded-full bg-accent" />}
+            </Link>
+
+            {showContact && (
+              <Link
+                href={isHome ? "#contact" : "/#contact"}
+                onClick={() => setMobileOpen(false)}
+                className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
+                  isContactActive
+                    ? "bg-white/[0.08] text-primary"
+                    : "text-muted hover:bg-white/[0.04] hover:text-primary"
+                }`}
+              >
+                <span>Contact</span>
+                {isContactActive && <span className="h-1.5 w-1.5 rounded-full bg-accent" />}
+              </Link>
+            )}
+
+            {showResume && (
+              <a
+                href="/api/v1/public/resume"
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setMobileOpen(false)}
+                className="btn-press mt-2 flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.06] px-4 py-2.5 text-sm font-medium text-primary hover:bg-white/[0.1]"
+              >
+                <FileDown className="h-4 w-4 text-accent" />
+                <span>Resume PDF</span>
+              </a>
+            )}
+          </nav>
+        </>
+      )}
       <div aria-hidden="true" className="h-16" />
 
       {!managedExternally && (

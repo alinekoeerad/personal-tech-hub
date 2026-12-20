@@ -62,6 +62,8 @@ interface TermLine {
   onAction?: () => void;
 }
 
+const THEME_ORDER = ["raphael", "donatello", "leonardo", "michelangelo"] as const;
+
 const TURTLE_THEMES: Record<
   string,
   { accent: string; accentRgb: string; info: string; infoRgb: string; label: string }
@@ -116,6 +118,7 @@ export function HeroTerminal({
   const [history, setHistory] = useState<string[]>([]);
   const [historyIdx, setHistoryIdx] = useState(-1);
   const [expanded, setExpanded] = useState(false);
+  const [themeIdx, setThemeIdx] = useState(0);
 
   useEffect(() => {
     if (!expanded) return;
@@ -412,18 +415,27 @@ export function HeroTerminal({
         }
       } else if (cmd === "theme") {
         const key = arg.toLowerCase();
-        const t = TURTLE_THEMES[key];
-        if (t) {
+        const applyTheme = (themeKey: string) => {
+          const t = TURTLE_THEMES[themeKey];
           const root = document.documentElement;
           root.style.setProperty("--accent", t.accent);
           root.style.setProperty("--accent-rgb", t.accentRgb);
           root.style.setProperty("--status-info", t.info);
           root.style.setProperty("--status-info-rgb", t.infoRgb);
+          const idx = THEME_ORDER.indexOf(themeKey as (typeof THEME_ORDER)[number]);
+          if (idx >= 0) setThemeIdx(idx);
           out.push({ kind: "ok", text: `✓ Theme switched to ${t.label}` });
+        };
+
+        if (!key || key === "next") {
+          const nextIdx = (themeIdx + 1) % THEME_ORDER.length;
+          applyTheme(THEME_ORDER[nextIdx]);
+        } else if (TURTLE_THEMES[key]) {
+          applyTheme(key);
         } else {
           out.push({
             kind: "muted",
-            text: "Themes: theme raphael | donatello | leonardo | michelangelo",
+            text: "Themes: theme | theme raphael | donatello | leonardo | michelangelo",
           });
         }
       } else {
@@ -445,6 +457,7 @@ export function HeroTerminal({
       router,
       runBoot,
       skills,
+      themeIdx,
     ]
   );
 
@@ -455,7 +468,20 @@ export function HeroTerminal({
     setInput("");
   };
 
-  const quickCmds = ["whoami", "projects", "garage", "skills", "neofetch", "theme donatello"];
+  const quickCmds = [
+    "whoami",
+    "projects",
+    "garage",
+    "skills",
+    "experience",
+    "contact",
+    "neofetch",
+    ...(profile.has_resume ? ["resume"] : []),
+    "theme",
+    "help",
+    "replay",
+    "clear",
+  ];
 
   return (
     <>
@@ -478,28 +504,42 @@ export function HeroTerminal({
             "radial-gradient(ellipse 65% 55% at 88% 12%, rgb(var(--accent-rgb) / 0.12), transparent 70%)",
         }}
       >
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] bg-[#111114]/85 px-4 py-2.5 font-mono text-[11px] text-muted">
-          <div className="flex items-center gap-2.5">
-            <div className="flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-red-500/70" />
-              <span className="h-2.5 w-2.5 rounded-full bg-amber-500/60" />
-              <button
-                type="button"
-                onClick={() => setExpanded((prev) => !prev)}
-                className="h-2.5 w-2.5 rounded-full bg-emerald-500/70 transition hover:scale-110 hover:bg-emerald-400"
-                aria-label={expanded ? "Restore terminal size" : "Expand terminal"}
-                title={expanded ? "Restore" : "Expand"}
-              />
+        <div className="border-b border-white/[0.07] bg-[#111114]/85 font-mono text-[11px] text-muted">
+          <div className="flex items-center justify-between gap-2 px-4 py-2.5">
+            <div className="flex items-center gap-2.5">
+              <TerminalIcon className="h-3.5 w-3.5 text-accent" />
+              <span>ali@pth — zsh</span>
+              <span className="inline-flex items-center gap-1 rounded-full border border-healthy/30 bg-healthy/10 px-2 py-0.5 text-[10px] text-healthy">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-healthy" />
+                ONLINE
+              </span>
             </div>
-            <TerminalIcon className="h-3.5 w-3.5 text-accent" />
-            <span>ali@pth — zsh</span>
-            <span className="hidden items-center gap-1 rounded-full border border-healthy/30 bg-healthy/10 px-2 py-0.5 text-[10px] text-healthy sm:inline-flex">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-healthy" />
-              ONLINE
-            </span>
+
+            <button
+              type="button"
+              onClick={() => {
+                setExpanded((prev) => !prev);
+                setTimeout(() => inputRef.current?.focus(), 20);
+              }}
+              className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.05] px-2.5 py-1 text-[10px] text-muted transition hover:border-white/25 hover:text-primary"
+              aria-label={expanded ? "Minimize terminal" : "Expand terminal"}
+              title={expanded ? "Minimize (Esc)" : "Expand terminal"}
+            >
+              {expanded ? (
+                <>
+                  <Minimize2 className="h-3 w-3" />
+                  <span>Minimize</span>
+                </>
+              ) : (
+                <>
+                  <Maximize2 className="h-3 w-3" />
+                  <span>Expand</span>
+                </>
+              )}
+            </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-white/[0.06] bg-[#0D0D10] px-4 py-2">
             {quickCmds.map((q) => (
               <button
                 key={q}
@@ -510,31 +550,9 @@ export function HeroTerminal({
                 }}
                 className="rounded-md border border-white/10 bg-white/[0.03] px-2 py-0.5 text-[10px] text-muted transition hover:border-accent/50 hover:bg-accent/10 hover:text-primary"
               >
-                {q === "theme donatello" ? "theme" : q}
+                {q}
               </button>
             ))}
-            <button
-              type="button"
-              onClick={() => {
-                setExpanded((prev) => !prev);
-                setTimeout(() => inputRef.current?.focus(), 20);
-              }}
-              className="ml-1 inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.05] px-2 py-0.5 text-[10px] text-muted transition hover:border-white/25 hover:text-primary"
-              aria-label={expanded ? "Minimize terminal" : "Expand terminal"}
-              title={expanded ? "Minimize (Esc)" : "Expand terminal"}
-            >
-              {expanded ? (
-                <>
-                  <Minimize2 className="h-3 w-3" />
-                  <span className="hidden sm:inline">Minimize</span>
-                </>
-              ) : (
-                <>
-                  <Maximize2 className="h-3 w-3" />
-                  <span className="hidden sm:inline">Expand</span>
-                </>
-              )}
-            </button>
           </div>
         </div>
 
