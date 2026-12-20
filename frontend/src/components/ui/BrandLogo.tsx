@@ -7,7 +7,7 @@ interface BrandLogoProps {
 }
 
 export function BrandLogo({ className = "h-8 w-8" }: BrandLogoProps) {
-  const [src, setSrc] = useState("/logo.png");
+  const [src, setSrc] = useState("/logo.webp");
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
@@ -20,7 +20,7 @@ export function BrandLogo({ className = "h-8 w-8" }: BrandLogoProps) {
       if (active) setSrc(candidate);
     };
     probe.onerror = () => {
-      if (active) setSrc("/logo.png");
+      if (active) setSrc("/logo.webp");
     };
     probe.src = candidate;
 
@@ -41,7 +41,7 @@ export function BrandLogo({ className = "h-8 w-8" }: BrandLogoProps) {
     <img
       src={src}
       alt="Personal Tech Hub Logo"
-      className={`${className} object-contain`}
+      className={`${className} rounded-lg object-contain`}
     />
   );
 }

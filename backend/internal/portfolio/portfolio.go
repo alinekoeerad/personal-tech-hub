@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -33,6 +34,7 @@ type Profile struct {
 	HasLogo      bool              `json:"has_logo"`
 	HasResume    bool              `json:"has_resume"`
 	SocialLinks  map[string]string `json:"social_links"`
+	ThemeColors  map[string]string `json:"theme_colors"`
 }
 
 // Entry represents an experience, education, skill, or achievement item.
@@ -116,17 +118,41 @@ func NewHandler(pool *pgxpool.Pool, storage *storage.Client, cfg config.Config, 
 	}
 }
 
+var hexColorPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+
+var allowedThemeKeys = map[string]bool{
+	"accent":  true,
+	"info":    true,
+	"canvas":  true,
+	"surface": true,
+	"border":  true,
+}
+
+func sanitizeThemeColors(in map[string]string) map[string]string {
+	out := make(map[string]string)
+	for k, v := range in {
+		if !allowedThemeKeys[k] {
+			continue
+		}
+		trimmed := strings.TrimSpace(v)
+		if hexColorPattern.MatchString(trimmed) {
+			out[k] = strings.ToUpper(trimmed)
+		}
+	}
+	return out
+}
+
 // HandlePublicPortfolio returns public profile, entries, and showcase projects (Stealth Showcase).
 func (h *Handler) HandlePublicPortfolio(w http.ResponseWriter, r *http.Request) {
 	var prof Profile
 	var avatarKey, logoKey, resumeKey string
-	var socialRaw []byte
+	var socialRaw, themeRaw []byte
 
 	err := h.pool.QueryRow(r.Context(), `
-		SELECT full_name, headline, hero_title, bio_markdown, bio_direction, avatar_s3_key, logo_s3_key, resume_pdf_s3_key, social_links
+		SELECT full_name, headline, hero_title, bio_markdown, bio_direction, avatar_s3_key, logo_s3_key, resume_pdf_s3_key, social_links, theme_colors
 		FROM portfolio_profile
 		LIMIT 1
-	`).Scan(&prof.FullName, &prof.Headline, &prof.HeroTitle, &prof.BioMarkdown, &prof.BioDirection, &avatarKey, &logoKey, &resumeKey, &socialRaw)
+	`).Scan(&prof.FullName, &prof.Headline, &prof.HeroTitle, &prof.BioMarkdown, &prof.BioDirection, &avatarKey, &logoKey, &resumeKey, &socialRaw, &themeRaw)
 	if err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, "failed to load portfolio profile")
 		return
@@ -139,6 +165,9 @@ func (h *Handler) HandlePublicPortfolio(w http.ResponseWriter, r *http.Request) 
 	if prof.SocialLinks == nil {
 		prof.SocialLinks = map[string]string{}
 	}
+	var rawTheme map[string]string
+	_ = json.Unmarshal(themeRaw, &rawTheme)
+	prof.ThemeColors = sanitizeThemeColors(rawTheme)
 
 	entries := make([]Entry, 0)
 	eRows, err := h.pool.Query(r.Context(), `
@@ -357,6 +386,55 @@ func (h *Handler) HandleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 	})
 
 	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "updated"})
+}
+
+// HandlePublicTheme returns the active theme color overrides.
+func (h *Handler) HandlePublicTheme(w http.ResponseWriter, r *http.Request) {
+	var raw []byte
+	if err := h.pool.QueryRow(r.Context(), `SELECT theme_colors FROM portfolio_profile LIMIT 1`).Scan(&raw); err != nil {
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"theme_colors": map[string]string{}})
+		return
+	}
+	var parsed map[string]string
+	_ = json.Unmarshal(raw, &parsed)
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"theme_colors": sanitizeThemeColors(parsed)})
+}
+
+type updateThemeRequest struct {
+	ThemeColors map[string]string `json:"theme_colors"`
+}
+
+// HandleAdminUpdateTheme saves custom hex theme colors in portfolio_profile.
+func (h *Handler) HandleAdminUpdateTheme(w http.ResponseWriter, r *http.Request) {
+	actor, _ := auth.CurrentUser(r.Context())
+	var req updateThemeRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	clean := sanitizeThemeColors(req.ThemeColors)
+	themeJSON, _ := json.Marshal(clean)
+
+	if _, err := h.pool.Exec(r.Context(), `
+		UPDATE portfolio_profile
+		SET theme_colors = $1, updated_at = NOW()
+	`, themeJSON); err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "failed to update theme colors")
+		return
+	}
+
+	audit.Record(r.Context(), h.pool, h.logger, audit.Entry{
+		ActorUserID: &actor.ID,
+		ActorType:   "admin",
+		Action:      "PORTFOLIO_THEME_UPDATED",
+		IPAddress:   httpx.ClientIP(r),
+		Metadata:    map[string]any{"theme_colors": clean},
+	})
+
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"status":       "updated",
+		"theme_colors": clean,
+	})
 }
 
 // HandlePublicAvatar streams the uploaded profile avatar from S3/Silo.

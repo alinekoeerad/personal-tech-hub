@@ -11,10 +11,12 @@ import {
   FileUp,
   GitBranch,
   Image as ImageIcon,
+  Palette,
   Pencil,
   Pin,
   Plus,
   RefreshCw,
+  RotateCcw,
   Save,
   Trash2,
   UserCircle2,
@@ -22,6 +24,13 @@ import {
   X,
 } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
+import {
+  applyThemeColors,
+  DEFAULT_THEME_COLORS,
+  mergeThemeColors,
+  THEME_PRESETS,
+  ThemeColors,
+} from "@/lib/theme";
 import { Dropzone } from "@/components/ui/Dropzone";
 import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
 import { useToast } from "@/components/ui/ToastProvider";
@@ -121,6 +130,8 @@ export default function AdminContentCMSPage() {
   const [logoBust, setLogoBust] = useState(() => Date.now());
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [resumeFile, setResumeFile] = useState<File | null>(null);
+  const [themeColors, setThemeColors] = useState<ThemeColors>(DEFAULT_THEME_COLORS);
+  const [savingTheme, setSavingTheme] = useState(false);
 
   // Entries state
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -255,6 +266,7 @@ export default function AdminContentCMSPage() {
             has_avatar?: boolean;
             has_logo?: boolean;
             social_links: Record<string, string>;
+            theme_colors?: Record<string, string>;
           };
           entries: Entry[];
         }>("/api/v1/public/portfolio"),
@@ -273,6 +285,7 @@ export default function AdminContentCMSPage() {
       setEmail(pubRes.profile.social_links?.email || "");
       setTelegram(pubRes.profile.social_links?.telegram || "");
       setWebsite(pubRes.profile.social_links?.website || "");
+      setThemeColors(mergeThemeColors(pubRes.profile.theme_colors));
       setEntries(pubRes.entries || []);
 
       const list = projRes.projects || [];
@@ -309,6 +322,34 @@ export default function AdminContentCMSPage() {
   function handleSelectProject(id: string) {
     setSelectedProjectId(id);
     syncFormFromProject(projects.find((p) => p.id === id));
+  }
+
+  async function saveTheme(colorsToSave: ThemeColors, isReset = false) {
+    setSavingTheme(true);
+    try {
+      const res = await apiFetch<{ theme_colors: Record<string, string> }>(
+        "/api/v1/admin/content/theme",
+        {
+          method: "PUT",
+          body: JSON.stringify({ theme_colors: isReset ? {} : colorsToSave }),
+        }
+      );
+      const merged = mergeThemeColors(res.theme_colors);
+      setThemeColors(merged);
+      applyThemeColors(merged, true);
+      window.dispatchEvent(new Event("pth-theme-updated"));
+      toast.success(isReset ? "Reset to Raphael Crimson theme." : "Theme colors saved.");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to save theme colors");
+    } finally {
+      setSavingTheme(false);
+    }
+  }
+
+  function updateThemeField(key: keyof ThemeColors, value: string) {
+    const next = { ...themeColors, [key]: value };
+    setThemeColors(next);
+    applyThemeColors(next, false);
   }
 
   async function saveProfile(e: FormEvent) {
@@ -977,6 +1018,88 @@ export default function AdminContentCMSPage() {
               Upload Brand Logo
             </button>
           </form>
+
+          <div className="admin-card space-y-4 rounded-2xl p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Palette className="h-4 w-4 text-accent" />
+                <h3 className="text-sm font-semibold text-primary">Theme &amp; Brand Colors</h3>
+              </div>
+              <button
+                type="button"
+                disabled={savingTheme}
+                onClick={() => saveTheme(DEFAULT_THEME_COLORS, true)}
+                className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-canvas px-2.5 py-1 text-[11px] font-medium text-muted hover:text-primary disabled:opacity-50"
+              >
+                <RotateCcw className="h-3 w-3" /> Reset to Raphael Crimson
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-[11px] text-muted">Presets:</span>
+              {THEME_PRESETS.map((preset) => (
+                <button
+                  key={preset.name}
+                  type="button"
+                  onClick={() => {
+                    setThemeColors(preset.colors);
+                    applyThemeColors(preset.colors, false);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-canvas px-3 py-1 font-mono text-[11px] text-primary transition hover:border-white/25"
+                >
+                  <span
+                    className="h-2.5 w-2.5 rounded-full"
+                    style={{ backgroundColor: preset.colors.accent }}
+                  />
+                  <span>{preset.name}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              {(
+                [
+                  { key: "accent", label: "Accent" },
+                  { key: "info", label: "Highlight / Info" },
+                  { key: "canvas", label: "Canvas Bg" },
+                  { key: "surface", label: "Card Surface" },
+                  { key: "border", label: "Border" },
+                ] as const
+              ).map(({ key, label }) => (
+                <div
+                  key={key}
+                  className="space-y-1.5 rounded-xl border border-border bg-canvas/60 p-3"
+                >
+                  <label className="block text-[11px] font-medium text-muted">{label}</label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      value={themeColors[key]}
+                      onChange={(e) => updateThemeField(key, e.target.value.toUpperCase())}
+                      className="h-8 w-10 cursor-pointer rounded border border-white/10 bg-transparent p-0"
+                    />
+                    <input
+                      type="text"
+                      value={themeColors[key]}
+                      onChange={(e) => updateThemeField(key, e.target.value)}
+                      maxLength={7}
+                      className="input-field py-1 font-mono text-xs uppercase"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              disabled={savingTheme}
+              onClick={() => saveTheme(themeColors)}
+              className="btn-press inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent/90 disabled:opacity-50"
+            >
+              <Save className="h-3.5 w-3.5" />
+              <span>{savingTheme ? "Saving..." : "Save Theme Colors"}</span>
+            </button>
+          </div>
 
           <form onSubmit={uploadAvatar} className="admin-card space-y-4 rounded-2xl p-6">
             <div className="flex items-center justify-between gap-2">

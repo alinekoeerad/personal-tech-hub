@@ -170,6 +170,7 @@ func (s *Server) registerRoutes() {
 		portfolioHandler.SetNotifier(s.tgBot)
 	}
 	s.mux.HandleFunc("GET /api/v1/public/portfolio", portfolioHandler.HandlePublicPortfolio)
+	s.mux.HandleFunc("GET /api/v1/public/theme", portfolioHandler.HandlePublicTheme)
 	s.mux.HandleFunc("GET /api/v1/public/projects/{slug}", portfolioHandler.HandlePublicProjectBySlug)
 	s.mux.HandleFunc("POST /api/v1/public/projects/{slug}/request-access", authLimiter.Middleware(portfolioHandler.HandlePublicCreateAccessRequest))
 	s.mux.HandleFunc("GET /api/v1/public/avatar", portfolioHandler.HandlePublicAvatar)
@@ -178,6 +179,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/v1/public/media/{id}", portfolioHandler.HandlePublicMedia)
 	s.mux.HandleFunc("GET /api/v1/public/entries/{id}/image", portfolioHandler.HandlePublicEntryImage)
 	s.mux.HandleFunc("PUT /api/v1/admin/content/profile", authHandler.RequireAdmin(portfolioHandler.HandleUpdateProfile))
+	s.mux.HandleFunc("PUT /api/v1/admin/content/theme", authHandler.RequireAdmin(portfolioHandler.HandleAdminUpdateTheme))
 	s.mux.HandleFunc("POST /api/v1/admin/content/avatar", authHandler.RequireAdmin(portfolioHandler.HandleUploadAvatar))
 	s.mux.HandleFunc("DELETE /api/v1/admin/content/avatar", authHandler.RequireAdmin(portfolioHandler.HandleDeleteAvatar))
 	s.mux.HandleFunc("POST /api/v1/admin/content/logo", authHandler.RequireAdmin(portfolioHandler.HandleUploadLogo))

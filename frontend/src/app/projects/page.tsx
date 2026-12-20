@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, Cpu, Globe, KeyRound, Search } from "lucide-react";
 import { AccessRequestModal } from "@/components/ui/AccessRequestModal";
 import { BrandLogo } from "@/components/ui/BrandLogo";
+import { SectionBadge } from "@/components/ui/SectionBadge";
 
 interface MediaItem {
   id: string;
@@ -95,10 +96,15 @@ export default function ProjectsArchivePage() {
 
       <main className="mx-auto max-w-5xl px-6 pb-24 pt-12">
         <div className="space-y-3 border-b border-white/[0.08] pb-6">
-          <h1 className="text-3xl font-semibold tracking-tight text-primary">All Projects</h1>
-          <p className="text-sm text-muted">
-            Full archive of engineering systems, commercial builds, and case studies.
-          </p>
+          <div className="flex items-center gap-3.5">
+            <SectionBadge turtle="raphael" size="lg" alt="All Projects" />
+            <div>
+              <h1 className="text-3xl font-semibold tracking-tight text-primary">All Projects</h1>
+              <p className="text-sm text-muted">
+                Full archive of engineering systems, commercial builds, and case studies.
+              </p>
+            </div>
+          </div>
 
           <div className="flex flex-wrap items-center gap-3 pt-3">
             <div className="relative flex-1 min-w-[220px]">

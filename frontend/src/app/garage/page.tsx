@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, Eye, Pin, Search, Wrench } from "lucide-react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
+import { SectionBadge } from "@/components/ui/SectionBadge";
 
 interface GaragePost {
   id: string;
@@ -89,11 +90,16 @@ export default function GarageArchivePage() {
             <span>Garage · Experiments &amp; Everyday Builds</span>
           </div>
 
-          <h1 className="text-3xl font-semibold tracking-tight text-primary">The Garage</h1>
-          <p className="max-w-2xl text-sm text-muted">
-            Weekend builds, everyday automation tools, hardware experiments, and engineering notes
-            in English and Persian.
-          </p>
+          <div className="flex items-center gap-3.5">
+            <SectionBadge turtle="donatello" size="lg" alt="The Garage" />
+            <div>
+              <h1 className="text-3xl font-semibold tracking-tight text-primary">The Garage</h1>
+              <p className="max-w-2xl text-sm text-muted">
+                Weekend builds, everyday automation tools, hardware experiments, and engineering notes
+                in English and Persian.
+              </p>
+            </div>
+          </div>
 
           <div className="flex flex-wrap items-center gap-3 pt-2">
             <div className="relative min-w-[220px] flex-1">

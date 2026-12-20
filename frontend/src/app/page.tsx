@@ -21,12 +21,12 @@ import {
   RefreshCw,
   Send,
   Terminal,
-  Wrench,
   X,
 } from "lucide-react";
 import { AccessRequestModal } from "@/components/ui/AccessRequestModal";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
+import { SectionBadge } from "@/components/ui/SectionBadge";
 
 interface Profile {
   full_name: string;
@@ -405,11 +405,14 @@ export default function PortfolioHomePage() {
 
         <section id="projects" className="mt-24 space-y-8 scroll-mt-24">
           <div className="flex flex-wrap items-end justify-between gap-3 border-b border-white/[0.07] pb-4">
-            <div>
-              <h2 className="text-xl font-semibold tracking-tight text-primary">Selected Works</h2>
-              <p className="mt-1 text-xs text-muted">
-                Systems engineering, distributed backends, and applied AI architecture.
-              </p>
+            <div className="flex items-center gap-3.5">
+              <SectionBadge turtle="raphael" size="md" alt="Projects" />
+              <div>
+                <h2 className="text-xl font-semibold tracking-tight text-primary">Selected Works</h2>
+                <p className="mt-1 text-xs text-muted">
+                  Systems engineering, distributed backends, and applied AI architecture.
+                </p>
+              </div>
             </div>
             {projects.length > 0 && (
               <Link
@@ -578,16 +581,16 @@ export default function PortfolioHomePage() {
         {garagePosts.length > 0 && (
           <section id="garage" className="mt-24 space-y-8 scroll-mt-24">
             <div className="flex flex-wrap items-end justify-between gap-3 border-b border-white/[0.07] pb-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <Wrench className="h-4 w-4 text-accent" />
+              <div className="flex items-center gap-3.5">
+                <SectionBadge turtle="donatello" size="md" alt="Garage" />
+                <div>
                   <h2 className="text-xl font-semibold tracking-tight text-primary">
                     From the Garage
                   </h2>
+                  <p className="mt-1 text-xs text-muted">
+                    Weekend builds, everyday tools, and bilingual engineering notes.
+                  </p>
                 </div>
-                <p className="mt-1 text-xs text-muted">
-                  Weekend builds, everyday tools, and bilingual engineering notes.
-                </p>
               </div>
               <Link
                 href="/garage"
@@ -692,7 +695,8 @@ export default function PortfolioHomePage() {
           education.length > 0 ||
           achievements.length > 0) && (
           <section id="experience" className="mt-24 space-y-8 scroll-mt-24">
-            <div className="border-b border-white/[0.07] pb-4">
+            <div className="flex items-center gap-3.5 border-b border-white/[0.07] pb-4">
+              <SectionBadge turtle="leonardo" size="md" alt="Background & Capabilities" />
               <h2 className="text-xl font-semibold tracking-tight text-primary">
                 Background &amp; Capabilities
               </h2>
@@ -883,6 +887,7 @@ export default function PortfolioHomePage() {
           </div>
           {socialItems.length > 0 && (
             <div className="flex flex-wrap items-center gap-4">
+              <SectionBadge turtle="michelangelo" size="sm" alt="Contact" />
               {socialItems.map((item) => {
                 const Icon = item.icon;
                 return (

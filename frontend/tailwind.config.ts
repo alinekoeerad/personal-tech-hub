@@ -10,17 +10,17 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        canvas: "var(--bg-canvas)",
-        surface: "var(--bg-surface)",
+        canvas: "rgb(var(--bg-canvas-rgb) / <alpha-value>)",
+        surface: "rgb(var(--bg-surface-rgb) / <alpha-value>)",
         elevated: "var(--bg-elevated)",
-        border: "var(--border)",
+        border: "rgb(var(--border-rgb) / <alpha-value>)",
         primary: "var(--text-primary)",
         muted: "var(--text-muted)",
-        accent: "var(--accent)",
+        accent: "rgb(var(--accent-rgb) / <alpha-value>)",
         healthy: "var(--status-healthy)",
         warning: "var(--status-warning)",
         critical: "var(--status-critical)",
-        info: "var(--status-info)",
+        info: "rgb(var(--status-info-rgb) / <alpha-value>)",
       },
       fontFamily: {
         sans: ["var(--font-inter)", "system-ui", "sans-serif"],
