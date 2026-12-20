@@ -59,7 +59,10 @@ function MermaidBlock({ chart }: { chart: string }) {
 
   if (failed) {
     return (
-      <pre className="overflow-x-auto rounded-xl border border-white/10 bg-[#070709] p-4 font-mono text-xs text-muted">
+      <pre
+        dir="ltr"
+        className="overflow-x-auto rounded-xl border border-white/10 bg-[#070709] p-4 text-left font-mono text-xs text-muted"
+      >
         {chart}
       </pre>
     );
@@ -75,6 +78,7 @@ function MermaidBlock({ chart }: { chart: string }) {
 
   return (
     <div
+      dir="ltr"
       className="my-4 flex justify-center overflow-x-auto rounded-xl border border-white/10 bg-[#070709] p-5 [&_svg]:max-w-full"
       dangerouslySetInnerHTML={{ __html: svg }}
     />
@@ -166,10 +170,10 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps) {
             </a>
           ),
           ul: ({ children }) => (
-            <ul className="list-disc space-y-1.5 pl-6 text-muted">{children}</ul>
+            <ul className="list-disc space-y-1.5 ps-6 text-muted">{children}</ul>
           ),
           ol: ({ children }) => (
-            <ol className="list-decimal space-y-1.5 pl-6 text-muted">{children}</ol>
+            <ol className="list-decimal space-y-1.5 ps-6 text-muted">{children}</ol>
           ),
           li: ({ children }) => <li className="leading-relaxed">{children}</li>,
           blockquote: ({ children }) => {
@@ -188,7 +192,7 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps) {
               );
             }
             return (
-              <blockquote className="border-l-2 border-accent/60 bg-white/[0.02] py-1 pl-4 text-muted italic">
+              <blockquote className="border-s-2 border-accent/60 bg-white/[0.02] py-1 ps-4 text-muted italic">
                 {children}
               </blockquote>
             );
@@ -208,7 +212,8 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps) {
             }
             return (
               <code
-                className="rounded-md border border-white/10 bg-canvas px-1.5 py-0.5 font-mono text-xs text-info"
+                dir="ltr"
+                className="rounded-md border border-white/10 bg-canvas px-1.5 py-0.5 font-mono text-xs text-info [unicode-bidi:isolate]"
                 {...props}
               >
                 {children}
@@ -229,14 +234,17 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps) {
               return <MermaidBlock chart={text.replace(/\n$/, "")} />;
             }
             return (
-              <pre className="overflow-x-auto rounded-xl border border-white/10 bg-[#070709] p-4 font-mono text-xs leading-relaxed">
+              <pre
+                dir="ltr"
+                className="overflow-x-auto rounded-xl border border-white/10 bg-[#070709] p-4 text-left font-mono text-xs leading-relaxed"
+              >
                 {children}
               </pre>
             );
           },
           table: ({ children }) => (
             <div className="overflow-x-auto rounded-xl border border-white/10">
-              <table className="w-full text-left text-xs">{children}</table>
+              <table className="w-full text-start text-xs">{children}</table>
             </div>
           ),
           thead: ({ children }) => (
