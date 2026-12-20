@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft, ArrowUpRight, Cpu, Globe, KeyRound, Maximize2, X } from "lucide-react";
 import { AccessRequestModal } from "@/components/ui/AccessRequestModal";
 import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
+import { PublicHeader } from "@/components/ui/PublicHeader";
 import { ReadingProgress } from "@/components/ui/ReadingProgress";
 import { SectionBadge } from "@/components/ui/SectionBadge";
 import { extractHeadings, TableOfContents } from "@/components/ui/TableOfContents";
@@ -74,17 +75,19 @@ export default function PublicProjectCaseStudyPage() {
   return (
     <div className="min-h-screen bg-canvas text-primary">
       <ReadingProgress />
-      <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-canvas/75 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-6">
+      <PublicHeader />
+
+      <main className={`mx-auto px-6 pb-24 pt-10 ${hasToc ? "max-w-4xl xl:max-w-6xl" : "max-w-4xl"}`}>
+        <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
           <Link
-            href="/"
+            href="/projects"
             className="inline-flex items-center gap-2 font-mono text-xs text-muted transition hover:text-primary"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Back to Portfolio</span>
+            <span>Back to Projects</span>
           </Link>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             {project?.live_url && (
               <a
                 href={project.live_url}
@@ -120,9 +123,6 @@ export default function PublicProjectCaseStudyPage() {
             )}
           </div>
         </div>
-      </header>
-
-      <main className={`mx-auto px-6 pb-24 pt-12 ${hasToc ? "max-w-4xl xl:max-w-6xl" : "max-w-4xl"}`}>
         {loading ? (
           <div className="glass-card h-64 animate-pulse rounded-2xl p-8" />
         ) : notFound || !project ? (
@@ -158,11 +158,7 @@ export default function PublicProjectCaseStudyPage() {
               </h1>
 
               {project.description && (
-                <p
-                  dir={project.text_direction === "rtl" ? "rtl" : "ltr"}
-                  className={`max-w-2xl text-base leading-relaxed text-muted ${project.text_direction === "rtl" ? "font-fa" : ""
-                    }`}
-                >
+                <p className="max-w-2xl text-base leading-relaxed text-muted">
                   {project.description}
                 </p>
               )}

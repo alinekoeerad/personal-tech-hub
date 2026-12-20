@@ -83,6 +83,36 @@ body {
     mask-image: radial-gradient(ellipse 75% 65% at 50% 35%, black 35%, transparent 100%);
   }
 
+  .mermaid-pipeline {
+    background-color: #070709;
+    background-image:
+      radial-gradient(ellipse 70% 60% at 50% 50%, rgb(var(--accent-rgb) / 0.1), transparent 75%),
+      linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+    background-size: 100% 100%, 28px 28px, 28px 28px;
+  }
+
+  .mermaid-pipeline svg .edgePath path,
+  .mermaid-pipeline svg path.flowchart-link,
+  .mermaid-pipeline svg .messageLine0,
+  .mermaid-pipeline svg .messageLine1 {
+    stroke: var(--accent) !important;
+    stroke-dasharray: 6 6;
+    animation: pthPipeFlow 1.4s linear infinite;
+  }
+
+  .mermaid-pipeline svg .node rect,
+  .mermaid-pipeline svg .node polygon,
+  .mermaid-pipeline svg .node circle {
+    fill: #141418 !important;
+    stroke: rgba(255, 255, 255, 0.16) !important;
+  }
+
+  .footer-ai-mask {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 45%, black 100%);
+    mask-image: linear-gradient(to bottom, transparent 0%, black 45%, black 100%);
+  }
+
   .admin-card {
     background-color: var(--bg-surface);
     border: 1px solid var(--border);
@@ -153,6 +183,12 @@ body {
     background: #111114;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+  }
+}
+
+@keyframes pthPipeFlow {
+  to {
+    stroke-dashoffset: -32;
   }
 }
 

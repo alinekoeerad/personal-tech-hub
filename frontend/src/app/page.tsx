@@ -11,7 +11,6 @@ import {
   Code2,
   Cpu,
   Eye,
-  FileDown,
   Globe,
   GraduationCap,
   KeyRound,
@@ -27,7 +26,10 @@ import {
 } from "lucide-react";
 import { AccessRequestModal } from "@/components/ui/AccessRequestModal";
 import { BrandLogo } from "@/components/ui/BrandLogo";
+import { FooterAiTexture } from "@/components/ui/FooterAiTexture";
+import { HeroTerminal } from "@/components/ui/HeroTerminal";
 import { PublicCommandPalette } from "@/components/ui/PublicCommandPalette";
+import { PublicHeader } from "@/components/ui/PublicHeader";
 import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
 import { SectionBadge } from "@/components/ui/SectionBadge";
 
@@ -326,89 +328,15 @@ export default function PortfolioHomePage() {
 
   return (
     <div className="min-h-screen bg-canvas text-primary">
-      <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-canvas/75 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-6">
-          <a
-            href="#"
-            className="inline-flex items-center gap-2.5 font-mono text-sm font-medium tracking-tight text-primary transition hover:opacity-80"
-          >
-            <BrandLogo className="h-7 w-7 shrink-0" />
-            <span>{profile.full_name}</span>
-          </a>
+      <PublicHeader
+        fullName={profile.full_name}
+        hasResume={profile.has_resume}
+        hasSocialLinks={socialItems.length > 0}
+        activeSection={activeSection}
+        onOpenPalette={() => setPaletteOpen(true)}
+      />
 
-          <nav className="flex items-center gap-4 text-xs font-medium text-muted sm:gap-5">
-            <a
-              href="#projects"
-              className={`inline-flex items-center gap-1.5 transition hover:text-primary ${
-                activeSection === "projects" ? "text-primary" : ""
-              }`}
-            >
-              {activeSection === "projects" && (
-                <span className="h-1.5 w-1.5 rounded-full bg-accent" />
-              )}
-              <span>Projects</span>
-            </a>
-            <Link
-              href="/garage"
-              className={`inline-flex items-center gap-1.5 transition hover:text-primary ${
-                activeSection === "garage" ? "text-primary" : ""
-              }`}
-            >
-              {activeSection === "garage" && (
-                <span className="h-1.5 w-1.5 rounded-full bg-accent" />
-              )}
-              <span>Garage</span>
-            </Link>
-            <a
-              href="#experience"
-              className={`inline-flex items-center gap-1.5 transition hover:text-primary ${
-                activeSection === "experience" ? "text-primary" : ""
-              }`}
-            >
-              {activeSection === "experience" && (
-                <span className="h-1.5 w-1.5 rounded-full bg-accent" />
-              )}
-              <span>Experience</span>
-            </a>
-            {socialItems.length > 0 && (
-              <a
-                href="#contact"
-                className={`hidden items-center gap-1.5 transition hover:text-primary sm:inline-flex ${
-                  activeSection === "contact" ? "text-primary" : ""
-                }`}
-              >
-                {activeSection === "contact" && (
-                  <span className="h-1.5 w-1.5 rounded-full bg-accent" />
-                )}
-                <span>Contact</span>
-              </a>
-            )}
-            <button
-              type="button"
-              onClick={() => setPaletteOpen(true)}
-              className="btn-press inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1.5 font-mono text-[11px] text-muted hover:border-white/20 hover:text-primary"
-              aria-label="Quick search"
-            >
-              <Search className="h-3.5 w-3.5" />
-              <kbd className="hidden text-[10px] text-muted/80 sm:inline">Ctrl K</kbd>
-            </button>
-            {profile.has_resume && (
-              <a
-                href="/api/v1/public/resume"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn-press inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3.5 py-1.5 text-xs font-medium text-primary hover:bg-white/[0.1]"
-              >
-                <FileDown className="h-3.5 w-3.5 text-accent" />
-                <span className="hidden sm:inline">Resume PDF</span>
-                <span className="sm:hidden">CV</span>
-              </a>
-            )}
-          </nav>
-        </div>
-      </header>
-
-      <main className="mx-auto flex max-w-5xl flex-col px-6 pb-20 pt-16 sm:pt-24">
+      <main className="mx-auto flex max-w-5xl flex-col px-6 pb-20 pt-10 sm:pt-14">
         {loadError && (
           <div className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warning/30 bg-warning/10 px-4 py-3 text-xs text-primary">
             <div className="flex items-center gap-2">
@@ -425,6 +353,19 @@ export default function PortfolioHomePage() {
             </button>
           </div>
         )}
+
+        <HeroTerminal
+          profile={profile}
+          projects={projects}
+          garagePosts={garagePosts}
+          experiences={experiences}
+          skills={skills}
+          loading={loading}
+          onRequestProject={(slug) => {
+            const match = projects.find((p) => p.slug === slug);
+            if (match) setRequestProject(match);
+          }}
+        />
 
         <motion.section
           initial={{ opacity: 0, y: 12 }}
@@ -692,10 +633,7 @@ export default function PortfolioHomePage() {
                           )}
                         </div>
 
-                        <div
-                          dir={project.text_direction === "rtl" ? "rtl" : "ltr"}
-                          className={project.text_direction === "rtl" ? "font-fa" : ""}
-                        >
+                        <div>
                           <Link
                             href={`/projects/${project.slug}`}
                             className={`block font-semibold tracking-tight text-primary transition hover:text-accent ${
@@ -1134,35 +1072,40 @@ export default function PortfolioHomePage() {
 
         <footer
           id="contact"
-          className="mt-24 flex flex-col justify-between gap-4 border-t border-white/[0.07] pt-8 text-xs text-muted sm:flex-row sm:items-center"
+          className="relative mt-24 overflow-hidden rounded-2xl border border-white/[0.07] bg-surface/40 px-6 py-8 text-xs text-muted"
         >
-          <div className="flex items-center gap-2.5 font-mono">
-            <BrandLogo className="h-5 w-5 shrink-0" />
-            <span>
-              &copy; {new Date().getFullYear()} {profile.full_name}
-            </span>
+          <div aria-hidden="true" className="footer-ai-mask pointer-events-none absolute inset-0">
+            <FooterAiTexture />
           </div>
-          {socialItems.length > 0 && (
-            <div className="flex flex-wrap items-center gap-4">
-              <SectionBadge turtle="michelangelo" size="sm" alt="Contact" />
-              {socialItems.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <a
-                    key={item.key}
-                    href={item.href}
-                    target={item.external ? "_blank" : undefined}
-                    rel={item.external ? "noopener noreferrer" : undefined}
-                    className="inline-flex items-center gap-1.5 font-mono transition hover:text-primary"
-                  >
-                    <Icon className="h-3.5 w-3.5 text-accent" />
-                    <span>{item.label}</span>
-                    {item.external && <ArrowUpRight className="h-3 w-3" />}
-                  </a>
-                );
-              })}
+          <div className="relative z-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+            <div className="flex items-center gap-2.5 font-mono">
+              <BrandLogo className="h-5 w-5 shrink-0" />
+              <span>
+                &copy; {new Date().getFullYear()} {profile.full_name}
+              </span>
             </div>
-          )}
+            {socialItems.length > 0 && (
+              <div className="flex flex-wrap items-center gap-4">
+                <SectionBadge turtle="michelangelo" size="sm" alt="Contact" />
+                {socialItems.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <a
+                      key={item.key}
+                      href={item.href}
+                      target={item.external ? "_blank" : undefined}
+                      rel={item.external ? "noopener noreferrer" : undefined}
+                      className="inline-flex items-center gap-1.5 font-mono transition hover:text-primary"
+                    >
+                      <Icon className="h-3.5 w-3.5 text-accent" />
+                      <span>{item.label}</span>
+                      {item.external && <ArrowUpRight className="h-3 w-3" />}
+                    </a>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </footer>
       </main>
 

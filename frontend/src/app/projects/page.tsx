@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, Cpu, Globe, KeyRound, Search } from "lucide-react";
 import { AccessRequestModal } from "@/components/ui/AccessRequestModal";
-import { BrandLogo } from "@/components/ui/BrandLogo";
+import { PublicHeader } from "@/components/ui/PublicHeader";
 import { SectionBadge } from "@/components/ui/SectionBadge";
 
 interface MediaItem {
@@ -74,27 +74,18 @@ export default function ProjectsArchivePage() {
 
   return (
     <div className="min-h-screen bg-canvas text-primary">
-      <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-canvas/75 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-6">
+      <PublicHeader />
+
+      <main className="mx-auto max-w-5xl px-6 pb-24 pt-10">
+        <div className="mb-6">
           <Link
             href="/"
-            className="inline-flex items-center gap-2.5 font-mono text-xs text-muted transition hover:text-primary"
+            className="inline-flex items-center gap-2 font-mono text-xs text-muted transition hover:text-primary"
           >
-            <BrandLogo className="h-6 w-6 shrink-0" />
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back to Home</span>
           </Link>
-
-          <Link
-            href="/garage"
-            className="font-mono text-xs text-muted transition hover:text-primary"
-          >
-            Garage →
-          </Link>
         </div>
-      </header>
-
-      <main className="mx-auto max-w-5xl px-6 pb-24 pt-12">
         <div className="space-y-3 border-b border-white/[0.08] pb-6">
           <div className="flex items-center gap-3.5">
             <SectionBadge turtle="raphael" size="lg" alt="All Projects" />
@@ -186,10 +177,7 @@ export default function ProjectsArchivePage() {
                       )}
                     </div>
 
-                    <div
-                      dir={project.text_direction === "rtl" ? "rtl" : "ltr"}
-                      className={project.text_direction === "rtl" ? "font-fa" : ""}
-                    >
+                    <div>
                       <Link
                         href={`/projects/${project.slug}`}
                         className="block text-lg font-semibold tracking-tight text-primary transition hover:text-accent"

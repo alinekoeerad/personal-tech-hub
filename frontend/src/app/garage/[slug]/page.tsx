@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
+import { PublicHeader } from "@/components/ui/PublicHeader";
 import { ReadingProgress } from "@/components/ui/ReadingProgress";
 import { SectionBadge } from "@/components/ui/SectionBadge";
 import { extractHeadings, TableOfContents } from "@/components/ui/TableOfContents";
@@ -98,8 +99,10 @@ export default function GaragePostPage() {
   return (
     <div className="min-h-screen bg-canvas text-primary">
       <ReadingProgress />
-      <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-canvas/75 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-6">
+      <PublicHeader />
+
+      <main className={`mx-auto px-6 pb-24 pt-10 ${hasToc ? "max-w-4xl xl:max-w-6xl" : "max-w-4xl"}`}>
+        <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
           <Link
             href="/garage"
             className="inline-flex items-center gap-2 font-mono text-xs text-muted transition hover:text-primary"
@@ -108,7 +111,7 @@ export default function GaragePostPage() {
             <span>Back to Garage</span>
           </Link>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             {post?.live_url && (
               <a
                 href={post.live_url}
@@ -134,9 +137,6 @@ export default function GaragePostPage() {
             )}
           </div>
         </div>
-      </header>
-
-      <main className={`mx-auto px-6 pb-24 pt-12 ${hasToc ? "max-w-4xl xl:max-w-6xl" : "max-w-4xl"}`}>
         {loading ? (
           <div className="glass-card h-64 animate-pulse rounded-2xl p-8" />
         ) : notFound || !post ? (

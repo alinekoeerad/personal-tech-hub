@@ -5,6 +5,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
+import { Check, Copy, Maximize2, X } from "lucide-react";
 import { slugifyHeading } from "./TableOfContents";
 
 interface MarkdownRendererProps {
@@ -28,9 +29,16 @@ function MermaidBlock({ chart }: { chart: string }) {
   const id = useId().replace(/:/g, "");
   const [svg, setSvg] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     let active = true;
+    const accent =
+      getComputedStyle(document.documentElement)
+        .getPropertyValue("--accent")
+        .trim() || "#EF4444";
+
     import("mermaid")
       .then(async (mod) => {
         const mermaid = mod.default;
@@ -40,11 +48,13 @@ function MermaidBlock({ chart }: { chart: string }) {
           securityLevel: "strict",
           themeVariables: {
             darkMode: true,
-            background: "#09090B",
-            primaryColor: "#18181B",
+            background: "#070709",
+            primaryColor: "#141418",
             primaryTextColor: "#FAFAFA",
-            primaryBorderColor: "#3B82F6",
-            lineColor: "#71717A",
+            primaryBorderColor: accent,
+            lineColor: accent,
+            secondaryColor: "#111114",
+            tertiaryColor: "#18181B",
           },
         });
         const rendered = await mermaid.render(`mmd-${id}`, chart);
@@ -57,6 +67,15 @@ function MermaidBlock({ chart }: { chart: string }) {
       active = false;
     };
   }, [chart, id]);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setExpanded(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [expanded]);
 
   if (failed) {
     return (
@@ -72,17 +91,78 @@ function MermaidBlock({ chart }: { chart: string }) {
   if (!svg) {
     return (
       <div className="rounded-xl border border-white/10 bg-[#070709] p-6 text-center font-mono text-xs text-muted">
-        Rendering architecture diagram...
+        Rendering architecture pipeline...
       </div>
     );
   }
 
   return (
-    <div
-      dir="ltr"
-      className="my-4 flex justify-center overflow-x-auto rounded-xl border border-white/10 bg-[#070709] p-5 [&_svg]:max-w-full"
-      dangerouslySetInnerHTML={{ __html: svg }}
-    />
+    <>
+      <div
+        dir="ltr"
+        className="my-5 overflow-hidden rounded-2xl border border-white/10 bg-[#070709]"
+      >
+        <div className="flex items-center justify-between border-b border-white/[0.07] bg-[#111114]/80 px-3.5 py-2 font-mono text-[11px] text-muted">
+          <span className="inline-flex items-center gap-2">
+            <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+            <span>// ARCHITECTURE PIPELINE</span>
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard.writeText(chart);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1800);
+              }}
+              className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] text-muted transition hover:text-primary"
+            >
+              {copied ? <Check className="h-3 w-3 text-healthy" /> : <Copy className="h-3 w-3" />}
+              <span>{copied ? "Copied" : "Copy"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setExpanded(true)}
+              className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] text-muted transition hover:text-primary"
+              aria-label="Expand pipeline diagram"
+            >
+              <Maximize2 className="h-3 w-3" />
+              <span>Expand</span>
+            </button>
+          </div>
+        </div>
+        <div
+          className="mermaid-pipeline flex justify-center overflow-x-auto p-5 [&_svg]:max-w-full"
+          dangerouslySetInnerHTML={{ __html: svg }}
+        />
+      </div>
+
+      {expanded && (
+        <div
+          dir="ltr"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-md"
+          onClick={() => setExpanded(false)}
+        >
+          <div
+            className="glass-panel relative max-h-[90vh] w-full max-w-5xl overflow-auto rounded-2xl p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setExpanded(false)}
+              className="btn-press absolute right-4 top-4 rounded-full border border-white/15 bg-black/70 p-2 text-primary hover:bg-black"
+              aria-label="Close diagram"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <div
+              className="mermaid-pipeline flex justify-center rounded-xl p-6 [&_svg]:max-w-full"
+              dangerouslySetInnerHTML={{ __html: svg }}
+            />
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 

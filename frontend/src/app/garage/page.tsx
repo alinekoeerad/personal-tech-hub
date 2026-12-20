@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, Eye, Pin, Search, Wrench } from "lucide-react";
-import { BrandLogo } from "@/components/ui/BrandLogo";
+import { PublicHeader } from "@/components/ui/PublicHeader";
 import { SectionBadge } from "@/components/ui/SectionBadge";
 
 interface GaragePost {
@@ -63,27 +63,18 @@ export default function GarageArchivePage() {
 
   return (
     <div className="min-h-screen bg-canvas text-primary">
-      <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-canvas/75 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-6">
+      <PublicHeader />
+
+      <main className="mx-auto max-w-5xl px-6 pb-24 pt-10">
+        <div className="mb-6">
           <Link
             href="/"
-            className="inline-flex items-center gap-2.5 font-mono text-xs text-muted transition hover:text-primary"
+            className="inline-flex items-center gap-2 font-mono text-xs text-muted transition hover:text-primary"
           >
-            <BrandLogo className="h-6 w-6 shrink-0" />
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back to Home</span>
           </Link>
-
-          <Link
-            href="/projects"
-            className="font-mono text-xs text-muted transition hover:text-primary"
-          >
-            All Projects →
-          </Link>
         </div>
-      </header>
-
-      <main className="mx-auto max-w-5xl px-6 pb-24 pt-12">
         <div className="space-y-4 border-b border-white/[0.08] pb-6">
           <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 font-mono text-xs text-muted">
             <Wrench className="h-3.5 w-3.5 text-accent" />
