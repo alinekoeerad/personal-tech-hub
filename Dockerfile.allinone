@@ -1,0 +1,65 @@
+FROM golang:1.26-alpine AS backend-builder
+
+WORKDIR /app
+COPY backend/go.mod backend/go.sum* ./
+RUN go mod download
+
+COPY backend/ .
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /bin/pth-server ./cmd/server
+
+FROM node:22-alpine AS frontend-builder
+
+WORKDIR /app
+COPY frontend/package.json frontend/package-lock.json* ./
+RUN npm ci
+
+COPY frontend/ .
+ENV NEXT_PUBLIC_API_URL=""
+RUN npm run build
+
+FROM caddy:2-alpine AS caddy-bin
+FROM pgsty/silo:latest AS minio-bin
+
+FROM alpine:3.20
+
+RUN apk add --no-cache \
+    postgresql16 \
+    postgresql16-client \
+    postgresql16-contrib \
+    redis \
+    nodejs \
+    ca-certificates \
+    bash \
+    openssl \
+    tzdata
+
+COPY --from=caddy-bin /usr/bin/caddy /usr/local/bin/caddy
+RUN --mount=from=minio-bin,source=/usr/bin,target=/mnt/silo \
+    if [ -f /mnt/silo/minio ]; then cp /mnt/silo/minio /usr/local/bin/minio; \
+    elif [ -f /mnt/silo/silo ]; then cp /mnt/silo/silo /usr/local/bin/minio; \
+    else echo "Neither minio nor silo binary found" >&2; exit 1; fi \
+    && chmod +x /usr/local/bin/minio
+COPY --from=backend-builder /bin/pth-server /app/backend/pth-server
+COPY --from=frontend-builder /app/.next/standalone /app/frontend/
+COPY --from=frontend-builder /app/.next/static /app/frontend/.next/static
+COPY --from=frontend-builder /app/public /app/frontend/public
+COPY deploy/allinone/Caddyfile /app/Caddyfile
+COPY deploy/allinone/entrypoint.sh /app/entrypoint.sh
+
+RUN sed -i 's/\r$//' /app/entrypoint.sh \
+    && chmod +x /app/entrypoint.sh \
+    && addgroup -S pth \
+    && adduser -S pth -G pth \
+    && mkdir -p /data /tmp/pgsock \
+    && chown -R pth:pth /app /data /tmp/pgsock
+
+USER pth
+
+ENV PORT=8080 \
+    DATA_DIR=/data \
+    NODE_ENV=production
+
+VOLUME ["/data"]
+EXPOSE 8080
+
+CMD ["/app/entrypoint.sh"]
