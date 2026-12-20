@@ -59,6 +59,30 @@ body {
     border-color: rgba(255, 255, 255, 0.14);
   }
 
+  .card-raphael:hover {
+    border-color: rgba(239, 68, 68, 0.32);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 28px -8px rgba(239, 68, 68, 0.16);
+  }
+
+  .card-donatello:hover {
+    border-color: rgba(168, 85, 247, 0.32);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 28px -8px rgba(168, 85, 247, 0.16);
+  }
+
+  .card-leonardo:hover {
+    border-color: rgba(59, 130, 246, 0.28);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 28px -8px rgba(59, 130, 246, 0.14);
+  }
+
+  .bg-grid-stealth {
+    background-image:
+      linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+    background-size: 36px 36px;
+    -webkit-mask-image: radial-gradient(ellipse 75% 65% at 50% 35%, black 35%, transparent 100%);
+    mask-image: radial-gradient(ellipse 75% 65% at 50% 35%, black 35%, transparent 100%);
+  }
+
   .admin-card {
     background-color: var(--bg-surface);
     border: 1px solid var(--border);

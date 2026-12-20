@@ -5,6 +5,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
+import { slugifyHeading } from "./TableOfContents";
 
 interface MarkdownRendererProps {
   content: string;
@@ -113,6 +114,14 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps) {
     );
   }
 
+  const slugCounts = new Map<string, number>();
+  const nextHeadingId = (children: React.ReactNode) => {
+    const base = slugifyHeading(extractText(children));
+    const seen = (slugCounts.get(base) || 0) + 1;
+    slugCounts.set(base, seen);
+    return seen === 1 ? base : `${base}-${seen}`;
+  };
+
   return (
     <div className="space-y-4 text-sm leading-relaxed text-primary/90">
       <ReactMarkdown
@@ -139,12 +148,20 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps) {
             );
           },
           h2: ({ children }) => (
-            <h2 className="mt-7 border-b border-white/[0.06] pb-1.5 text-lg font-semibold tracking-tight text-primary">
+            <h2
+              id={nextHeadingId(children)}
+              className="mt-7 scroll-mt-24 border-b border-white/[0.06] pb-1.5 text-lg font-semibold tracking-tight text-primary"
+            >
               {children}
             </h2>
           ),
           h3: ({ children }) => (
-            <h3 className="mt-5 text-base font-semibold text-primary">{children}</h3>
+            <h3
+              id={nextHeadingId(children)}
+              className="mt-5 scroll-mt-24 text-base font-semibold text-primary"
+            >
+              {children}
+            </h3>
           ),
           p: ({ children, ...props }) => {
             const align = (props as { align?: string }).align;

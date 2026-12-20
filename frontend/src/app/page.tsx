@@ -19,12 +19,15 @@ import {
   Mail,
   Pin,
   RefreshCw,
+  Search,
   Send,
+  Sparkles,
   Terminal,
   X,
 } from "lucide-react";
 import { AccessRequestModal } from "@/components/ui/AccessRequestModal";
 import { BrandLogo } from "@/components/ui/BrandLogo";
+import { PublicCommandPalette } from "@/components/ui/PublicCommandPalette";
 import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
 import { SectionBadge } from "@/components/ui/SectionBadge";
 
@@ -139,6 +142,16 @@ function renderInlineLinks(text: string) {
   );
 }
 
+function parseSkillChips(text: string): string[] | null {
+  if (!text || text.includes("](http")) return null;
+  if (!text.includes(",") && !text.includes("،")) return null;
+  const parts = text
+    .split(/[,،]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return parts.length >= 2 ? parts : null;
+}
+
 interface SocialItem {
   key: string;
   label: string;
@@ -222,6 +235,8 @@ export default function PortfolioHomePage() {
   const [loadError, setLoadError] = useState(false);
   const [lightbox, setLightbox] = useState<{ src: string; caption: string } | null>(null);
   const [requestProject, setRequestProject] = useState<PublicProject | null>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [activeSection, setActiveSection] = useState<string>("");
 
   const fetchPortfolio = useCallback(async () => {
     setLoading(true);
@@ -256,6 +271,40 @@ export default function PortfolioHomePage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [lightbox]);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    const ids = ["projects", "garage", "experience", "contact"];
+    const elements = ids
+      .map((id) => document.getElementById(id))
+      .filter((el): el is HTMLElement => el !== null);
+    if (elements.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (obsEntries) => {
+        const visible = obsEntries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible.length > 0) {
+          setActiveSection(visible[0].target.id);
+        }
+      },
+      { rootMargin: "-25% 0px -60% 0px", threshold: 0.05 }
+    );
+
+    for (const el of elements) observer.observe(el);
+    return () => observer.disconnect();
+  }, [projects.length, garagePosts.length, entries.length]);
+
   const experiences = entries.filter((e) => e.entry_type === "experience");
   const skills = entries.filter((e) => e.entry_type === "skill");
   const education = entries.filter((e) => e.entry_type === "education");
@@ -287,21 +336,62 @@ export default function PortfolioHomePage() {
             <span>{profile.full_name}</span>
           </a>
 
-          <nav className="flex items-center gap-5 text-xs font-medium text-muted sm:gap-6">
-            <a href="#projects" className="transition hover:text-primary">
-              Projects
+          <nav className="flex items-center gap-4 text-xs font-medium text-muted sm:gap-5">
+            <a
+              href="#projects"
+              className={`inline-flex items-center gap-1.5 transition hover:text-primary ${
+                activeSection === "projects" ? "text-primary" : ""
+              }`}
+            >
+              {activeSection === "projects" && (
+                <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+              )}
+              <span>Projects</span>
             </a>
-            <Link href="/garage" className="transition hover:text-primary">
-              Garage
+            <Link
+              href="/garage"
+              className={`inline-flex items-center gap-1.5 transition hover:text-primary ${
+                activeSection === "garage" ? "text-primary" : ""
+              }`}
+            >
+              {activeSection === "garage" && (
+                <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+              )}
+              <span>Garage</span>
             </Link>
-            <a href="#experience" className="transition hover:text-primary">
-              Experience
+            <a
+              href="#experience"
+              className={`inline-flex items-center gap-1.5 transition hover:text-primary ${
+                activeSection === "experience" ? "text-primary" : ""
+              }`}
+            >
+              {activeSection === "experience" && (
+                <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+              )}
+              <span>Experience</span>
             </a>
             {socialItems.length > 0 && (
-              <a href="#contact" className="transition hover:text-primary">
-                Contact
+              <a
+                href="#contact"
+                className={`hidden items-center gap-1.5 transition hover:text-primary sm:inline-flex ${
+                  activeSection === "contact" ? "text-primary" : ""
+                }`}
+              >
+                {activeSection === "contact" && (
+                  <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+                )}
+                <span>Contact</span>
               </a>
             )}
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              className="btn-press inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1.5 font-mono text-[11px] text-muted hover:border-white/20 hover:text-primary"
+              aria-label="Quick search"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <kbd className="hidden text-[10px] text-muted/80 sm:inline">Ctrl K</kbd>
+            </button>
             {profile.has_resume && (
               <a
                 href="/api/v1/public/resume"
@@ -310,7 +400,8 @@ export default function PortfolioHomePage() {
                 className="btn-press inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3.5 py-1.5 text-xs font-medium text-primary hover:bg-white/[0.1]"
               >
                 <FileDown className="h-3.5 w-3.5 text-accent" />
-                <span>Resume PDF</span>
+                <span className="hidden sm:inline">Resume PDF</span>
+                <span className="sm:hidden">CV</span>
               </a>
             )}
           </nav>
@@ -339,68 +430,184 @@ export default function PortfolioHomePage() {
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ type: "spring", duration: 0.45, bounce: 0 }}
-          className="max-w-3xl space-y-6"
+          className="relative"
         >
-          <div className="flex flex-wrap items-center gap-4">
-            {profile.has_avatar && (
-              <button
-                type="button"
-                onClick={() =>
-                  setLightbox({
-                    src: "/api/v1/public/avatar",
-                    caption: profile.full_name,
-                  })
-                }
-                className="group relative h-16 w-16 shrink-0 overflow-hidden rounded-2xl border border-white/15 bg-surface transition hover:border-accent/60"
-                aria-label={`View ${profile.full_name} photo`}
-              >
-                <img
-                  src="/api/v1/public/avatar"
-                  alt={profile.full_name}
-                  className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                />
-              </button>
-            )}
-
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 font-mono text-xs text-muted">
-              <Terminal className="h-3.5 w-3.5 text-accent" />
-              <span>{profile.headline}</span>
-            </div>
-          </div>
-
-          <h1 className="text-4xl font-semibold leading-[1.08] tracking-[-0.03em] text-primary sm:text-5xl lg:text-6xl">
-            {profile.hero_title ||
-              "Building resilient backend infrastructure and agentic AI systems."}
-          </h1>
-
           <div
-            dir={profile.bio_direction === "rtl" ? "rtl" : "ltr"}
-            className={`max-w-2xl text-base leading-relaxed text-muted sm:text-lg [&_p]:text-base [&_p]:leading-relaxed [&_p]:text-muted sm:[&_p]:text-lg ${
-              profile.bio_direction === "rtl" ? "font-fa" : ""
-            }`}
-          >
-            <MarkdownRenderer content={profile.bio_markdown} />
-          </div>
+            aria-hidden="true"
+            className="bg-grid-stealth pointer-events-none absolute -inset-x-6 -top-16 bottom-0 -z-10 opacity-75"
+          />
 
-          {socialItems.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2.5 pt-1">
-              {socialItems.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <a
-                    key={item.key}
-                    href={item.href}
-                    target={item.external ? "_blank" : undefined}
-                    rel={item.external ? "noopener noreferrer" : undefined}
-                    className="btn-press inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 font-mono text-xs text-muted transition hover:border-white/20 hover:text-primary"
+          <div className="grid gap-10 lg:grid-cols-[1.25fr_0.75fr] lg:items-center">
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-center gap-4">
+                {profile.has_avatar && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLightbox({
+                        src: "/api/v1/public/avatar",
+                        caption: profile.full_name,
+                      })
+                    }
+                    className="group relative h-16 w-16 shrink-0 overflow-hidden rounded-2xl border border-white/15 bg-surface transition hover:border-accent/60 lg:hidden"
+                    aria-label={`View ${profile.full_name} photo`}
                   >
-                    <Icon className="h-3.5 w-3.5 text-accent" />
-                    <span>{item.label}</span>
-                  </a>
-                );
-              })}
+                    <img
+                      src="/api/v1/public/avatar"
+                      alt={profile.full_name}
+                      className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                    />
+                  </button>
+                )}
+
+                <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 font-mono text-xs text-muted">
+                  <Terminal className="h-3.5 w-3.5 text-accent" />
+                  <span>{profile.headline}</span>
+                </div>
+              </div>
+
+              <h1 className="text-4xl font-semibold leading-[1.08] tracking-[-0.03em] text-primary sm:text-5xl lg:text-[3.4rem]">
+                {profile.hero_title ||
+                  "Building resilient backend infrastructure and agentic AI systems."}
+              </h1>
+
+              <div
+                dir={profile.bio_direction === "rtl" ? "rtl" : "ltr"}
+                className={`max-w-2xl text-base leading-relaxed text-muted sm:text-lg [&_p]:text-base [&_p]:leading-relaxed [&_p]:text-muted sm:[&_p]:text-lg ${
+                  profile.bio_direction === "rtl" ? "font-fa" : ""
+                }`}
+              >
+                <MarkdownRenderer content={profile.bio_markdown} />
+              </div>
+
+              {socialItems.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                  {socialItems.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <a
+                        key={item.key}
+                        href={item.href}
+                        target={item.external ? "_blank" : undefined}
+                        rel={item.external ? "noopener noreferrer" : undefined}
+                        className="btn-press inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 font-mono text-xs text-muted transition hover:border-white/20 hover:text-primary"
+                      >
+                        <Icon className="h-3.5 w-3.5 text-accent" />
+                        <span>{item.label}</span>
+                      </a>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-          )}
+
+            <aside className="glass-panel space-y-5 rounded-2xl p-6">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  {profile.has_avatar ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setLightbox({
+                          src: "/api/v1/public/avatar",
+                          caption: profile.full_name,
+                        })
+                      }
+                      className="group relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-canvas transition hover:border-accent/60"
+                      aria-label={`View ${profile.full_name} photo`}
+                    >
+                      <img
+                        src="/api/v1/public/avatar"
+                        alt={profile.full_name}
+                        className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                      />
+                    </button>
+                  ) : (
+                    <BrandLogo className="h-11 w-11 shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-primary">
+                      {profile.full_name}
+                    </p>
+                    <p className="inline-flex items-center gap-1.5 font-mono text-[11px] text-muted">
+                      <span className="h-1.5 w-1.5 rounded-full bg-healthy" />
+                      <span>Active · Tehran</span>
+                    </p>
+                  </div>
+                </div>
+                <BrandLogo className="h-9 w-9 shrink-0 opacity-90" />
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5">
+                <a
+                  href="#projects"
+                  className="rounded-xl border border-white/[0.07] bg-canvas/70 p-3 text-center transition hover:border-red-500/35"
+                >
+                  <p className="font-mono text-lg font-semibold tabular-nums text-primary">
+                    {projects.length}
+                  </p>
+                  <p className="mt-0.5 font-mono text-[10px] uppercase tracking-wider text-muted">
+                    Projects
+                  </p>
+                </a>
+                <Link
+                  href="/garage"
+                  className="rounded-xl border border-white/[0.07] bg-canvas/70 p-3 text-center transition hover:border-purple-500/35"
+                >
+                  <p className="font-mono text-lg font-semibold tabular-nums text-primary">
+                    {garagePosts.length}
+                  </p>
+                  <p className="mt-0.5 font-mono text-[10px] uppercase tracking-wider text-muted">
+                    Garage
+                  </p>
+                </Link>
+                <a
+                  href="#experience"
+                  className="rounded-xl border border-white/[0.07] bg-canvas/70 p-3 text-center transition hover:border-blue-500/35"
+                >
+                  <p className="font-mono text-lg font-semibold tabular-nums text-primary">
+                    {experiences.length}
+                  </p>
+                  <p className="mt-0.5 font-mono text-[10px] uppercase tracking-wider text-muted">
+                    Roles
+                  </p>
+                </a>
+              </div>
+
+              <div className="flex flex-col gap-2 border-t border-white/[0.06] pt-4">
+                <button
+                  type="button"
+                  onClick={() => setPaletteOpen(true)}
+                  className="btn-press flex w-full items-center justify-between rounded-xl border border-white/10 bg-canvas/80 px-3.5 py-2 font-mono text-xs text-muted hover:border-white/20 hover:text-primary"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Search className="h-3.5 w-3.5 text-accent" />
+                    <span>Quick Jump...</span>
+                  </span>
+                  <kbd className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-[10px]">
+                    Ctrl K
+                  </kbd>
+                </button>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <Link
+                    href="/projects"
+                    className="btn-press inline-flex items-center justify-center gap-1 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 font-mono text-[11px] text-primary hover:bg-white/[0.08]"
+                  >
+                    <span>All Projects</span>
+                    <ArrowUpRight className="h-3 w-3 text-accent" />
+                  </Link>
+                  <Link
+                    href="/garage"
+                    className="btn-press inline-flex items-center justify-center gap-1 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 font-mono text-[11px] text-primary hover:bg-white/[0.08]"
+                  >
+                    <span>The Garage</span>
+                    <ArrowUpRight className="h-3 w-3 text-purple-400" />
+                  </Link>
+                </div>
+              </div>
+            </aside>
+          </div>
         </motion.section>
 
         <section id="projects" className="mt-24 space-y-8 scroll-mt-24">
@@ -436,49 +643,75 @@ export default function PortfolioHomePage() {
             </div>
           ) : (
             <div className={projectsGridClass}>
-              {displayProjects.map((project) => {
+              {displayProjects.map((project, idx) => {
                 const previewMedia = project.media.slice(0, 1);
                 const extraMediaCount = Math.max(0, project.media.length - 1);
+                const isSpotlight = idx === 0 && displayProjects.length >= 2;
+                const spotlightSpan =
+                  displayProjects.length === 3 ? "md:col-span-2 lg:col-span-3" : "md:col-span-2";
+                const visibleTech = project.tech_stack.slice(0, 4);
+                const hiddenTechCount = Math.max(0, project.tech_stack.length - 4);
+
                 return (
                   <article
                     key={project.id}
-                    className="glass-card group flex flex-col justify-between rounded-2xl p-6"
+                    className={`glass-card card-raphael group flex flex-col justify-between rounded-2xl p-6 ${
+                      isSpotlight ? spotlightSpan : ""
+                    }`}
                   >
-                    <div>
-                      <div className="mb-5 flex items-center justify-between">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-canvas/80">
-                          <Cpu className="h-4 w-4 text-accent" />
+                    <div
+                      className={
+                        isSpotlight && previewMedia.length > 0
+                          ? "grid gap-6 md:grid-cols-[1.1fr_0.9fr] md:items-center"
+                          : undefined
+                      }
+                    >
+                      <div>
+                        <div className="mb-5 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5">
+                            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-canvas/80">
+                              <Cpu className="h-4 w-4 text-accent" />
+                            </div>
+                            {isSpotlight && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-accent/15 px-2.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-accent">
+                                <Sparkles className="h-3 w-3" />
+                                Featured
+                              </span>
+                            )}
+                          </div>
+                          {project.github_url && (
+                            <a
+                              href={project.github_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="btn-press inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 font-mono text-xs text-muted hover:border-white/20 hover:text-primary"
+                            >
+                              <span>GitHub</span>
+                              <ArrowUpRight className="h-3.5 w-3.5" />
+                            </a>
+                          )}
                         </div>
-                        {project.github_url && (
-                          <a
-                            href={project.github_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="btn-press inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 font-mono text-xs text-muted hover:border-white/20 hover:text-primary"
-                          >
-                            <span>GitHub</span>
-                            <ArrowUpRight className="h-3.5 w-3.5" />
-                          </a>
-                        )}
-                      </div>
 
-                      <div
-                        dir={project.text_direction === "rtl" ? "rtl" : "ltr"}
-                        className={project.text_direction === "rtl" ? "font-fa" : ""}
-                      >
-                        <Link
-                          href={`/projects/${project.slug}`}
-                          className="block text-lg font-semibold tracking-tight text-primary transition hover:text-accent"
+                        <div
+                          dir={project.text_direction === "rtl" ? "rtl" : "ltr"}
+                          className={project.text_direction === "rtl" ? "font-fa" : ""}
                         >
-                          {project.name}
-                        </Link>
-                        <p className="mt-2 text-sm leading-relaxed text-muted">
-                          {project.description}
-                        </p>
+                          <Link
+                            href={`/projects/${project.slug}`}
+                            className={`block font-semibold tracking-tight text-primary transition hover:text-accent ${
+                              isSpotlight ? "text-xl" : "text-lg"
+                            }`}
+                          >
+                            {project.name}
+                          </Link>
+                          <p className="mt-2 text-sm leading-relaxed text-muted">
+                            {project.description}
+                          </p>
+                        </div>
                       </div>
 
                       {previewMedia.length > 0 && (
-                        <div className="mt-5 space-y-2">
+                        <div className={isSpotlight ? "space-y-2" : "mt-5 space-y-2"}>
                           {previewMedia.map((m) =>
                             m.media_type === "video" ? (
                               <video
@@ -505,7 +738,9 @@ export default function PortfolioHomePage() {
                                   src={`/api/v1/public/media/${m.id}`}
                                   alt={m.caption || project.name}
                                   loading="lazy"
-                                  className="max-h-56 w-full object-cover transition duration-300 group-hover:scale-[1.01]"
+                                  className={`w-full object-cover transition duration-300 group-hover:scale-[1.01] ${
+                                    isSpotlight ? "max-h-64" : "max-h-56"
+                                  }`}
                                 />
                               </button>
                             )
@@ -523,9 +758,9 @@ export default function PortfolioHomePage() {
                     </div>
 
                     <div className="mt-6 space-y-4 pt-2">
-                      {project.tech_stack.length > 0 && (
+                      {visibleTech.length > 0 && (
                         <div className="flex flex-wrap gap-1.5">
-                          {project.tech_stack.map((tech) => (
+                          {visibleTech.map((tech) => (
                             <span
                               key={tech}
                               className="rounded-lg border border-white/[0.08] bg-canvas/80 px-2.5 py-1 font-mono text-[11px] text-muted"
@@ -533,6 +768,11 @@ export default function PortfolioHomePage() {
                               {tech}
                             </span>
                           ))}
+                          {hiddenTechCount > 0 && (
+                            <span className="rounded-lg border border-white/[0.08] bg-canvas/60 px-2.5 py-1 font-mono text-[11px] text-muted/80">
+                              +{hiddenTechCount}
+                            </span>
+                          )}
                         </div>
                       )}
 
@@ -615,7 +855,7 @@ export default function PortfolioHomePage() {
                 return (
                   <article
                     key={post.id}
-                    className="glass-card group flex flex-col justify-between rounded-2xl p-6"
+                    className="glass-card card-donatello group flex flex-col justify-between rounded-2xl p-6"
                   >
                     <div>
                       {post.has_cover && (
@@ -704,7 +944,7 @@ export default function PortfolioHomePage() {
 
             <div className="grid gap-6 md:grid-cols-2">
               {experiences.length > 0 && (
-                <div className="glass-card rounded-2xl p-6">
+                <div className="glass-card card-leonardo rounded-2xl p-6">
                   <div className="mb-5 flex items-center gap-2.5">
                     <Briefcase className="h-4 w-4 text-accent" />
                     <h3 className="text-sm font-semibold text-primary">Experience</h3>
@@ -746,35 +986,51 @@ export default function PortfolioHomePage() {
               )}
 
               {skills.length > 0 && (
-                <div className="glass-card rounded-2xl p-6">
+                <div className="glass-card card-leonardo rounded-2xl p-6">
                   <div className="mb-5 flex items-center gap-2.5">
                     <Code2 className="h-4 w-4 text-accent" />
                     <h3 className="text-sm font-semibold text-primary">Technical Skills</h3>
                   </div>
                   <div className="space-y-4">
-                    {(expandedCards.skills ? skills : skills.slice(0, 4)).map((s) => (
-                      <div
-                        key={s.id}
-                        dir={s.text_direction === "rtl" ? "rtl" : "ltr"}
-                        className={`rounded-xl border border-white/[0.06] bg-canvas/60 px-4 py-3 ${
-                          s.text_direction === "rtl" ? "font-fa" : ""
-                        }`}
-                      >
-                        <p className="text-xs font-semibold text-primary">{s.title}</p>
-                        {s.subtitle && (
-                          <p className="mt-0.5 font-mono text-[11px] text-info">{s.subtitle}</p>
-                        )}
-                        {s.description && (
-                          <p className="mt-1 font-mono text-xs leading-relaxed text-muted">
-                            {renderInlineLinks(s.description)}
-                          </p>
-                        )}
-                        <EntryImageThumb
-                          entry={s}
-                          onOpen={(src, caption) => setLightbox({ src, caption })}
-                        />
-                      </div>
-                    ))}
+                    {(expandedCards.skills ? skills : skills.slice(0, 4)).map((s) => {
+                      const chips = s.description ? parseSkillChips(s.description) : null;
+                      return (
+                        <div
+                          key={s.id}
+                          dir={s.text_direction === "rtl" ? "rtl" : "ltr"}
+                          className={`rounded-xl border border-white/[0.06] bg-canvas/60 px-4 py-3 ${
+                            s.text_direction === "rtl" ? "font-fa" : ""
+                          }`}
+                        >
+                          <p className="text-xs font-semibold text-primary">{s.title}</p>
+                          {s.subtitle && (
+                            <p className="mt-0.5 font-mono text-[11px] text-info">{s.subtitle}</p>
+                          )}
+                          {chips ? (
+                            <div className="mt-2 flex flex-wrap gap-1.5">
+                              {chips.map((chip) => (
+                                <span
+                                  key={chip}
+                                  className="rounded-lg border border-white/[0.08] bg-surface px-2 py-0.5 font-mono text-[11px] text-muted"
+                                >
+                                  {chip}
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            s.description && (
+                              <p className="mt-1 font-mono text-xs leading-relaxed text-muted">
+                                {renderInlineLinks(s.description)}
+                              </p>
+                            )
+                          )}
+                          <EntryImageThumb
+                            entry={s}
+                            onOpen={(src, caption) => setLightbox({ src, caption })}
+                          />
+                        </div>
+                      );
+                    })}
                   </div>
                   {skills.length > 4 && (
                     <button
@@ -789,24 +1045,25 @@ export default function PortfolioHomePage() {
               )}
 
               {education.length > 0 && (
-                <div className="glass-card rounded-2xl p-6">
+                <div className="glass-card card-leonardo rounded-2xl p-6">
                   <div className="mb-5 flex items-center gap-2.5">
                     <GraduationCap className="h-4 w-4 text-accent" />
                     <h3 className="text-sm font-semibold text-primary">Education</h3>
                   </div>
-                  <div className="space-y-4">
+                  <div className="relative space-y-5 border-l border-white/10 pl-5">
                     {(expandedCards.education ? education : education.slice(0, 4)).map((ed) => (
                       <div
                         key={ed.id}
                         dir={ed.text_direction === "rtl" ? "rtl" : "ltr"}
-                        className={ed.text_direction === "rtl" ? "font-fa" : ""}
+                        className={`relative ${ed.text_direction === "rtl" ? "font-fa" : ""}`}
                       >
+                        <span className="absolute -left-[25px] top-1.5 h-2 w-2 rounded-full border border-accent bg-canvas" />
                         <p className="text-sm font-medium text-primary">{ed.title}</p>
                         {ed.subtitle && (
-                          <p className="mt-0.5 font-mono text-xs text-muted">{ed.subtitle}</p>
+                          <p className="mt-0.5 font-mono text-xs text-info">{ed.subtitle}</p>
                         )}
                         {ed.description && (
-                          <p className="mt-1 text-xs leading-relaxed text-muted">
+                          <p className="mt-1.5 text-xs leading-relaxed text-muted">
                             {renderInlineLinks(ed.description)}
                           </p>
                         )}
@@ -830,7 +1087,7 @@ export default function PortfolioHomePage() {
               )}
 
               {achievements.length > 0 && (
-                <div className="glass-card rounded-2xl p-6">
+                <div className="glass-card card-leonardo rounded-2xl p-6">
                   <div className="mb-5 flex items-center gap-2.5">
                     <Award className="h-4 w-4 text-accent" />
                     <h3 className="text-sm font-semibold text-primary">Achievements</h3>
@@ -953,6 +1210,14 @@ export default function PortfolioHomePage() {
         project={requestProject}
         socialLinks={profile.social_links}
         onClose={() => setRequestProject(null)}
+      />
+
+      <PublicCommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        projects={projects}
+        garagePosts={garagePosts}
+        hasResume={profile.has_resume}
       />
     </div>
   );

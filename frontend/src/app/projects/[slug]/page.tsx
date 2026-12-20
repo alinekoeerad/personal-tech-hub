@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, ArrowUpRight, Cpu, Globe, KeyRound, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Cpu, Globe, KeyRound, Maximize2, X } from "lucide-react";
 import { AccessRequestModal } from "@/components/ui/AccessRequestModal";
 import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
+import { ReadingProgress } from "@/components/ui/ReadingProgress";
+import { SectionBadge } from "@/components/ui/SectionBadge";
+import { extractHeadings, TableOfContents } from "@/components/ui/TableOfContents";
 
 interface MediaItem {
   id: string;
@@ -62,8 +65,15 @@ export default function PublicProjectCaseStudyPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [lightbox]);
 
+  const headings = useMemo(
+    () => extractHeadings(project?.content_markdown || ""),
+    [project?.content_markdown]
+  );
+  const hasToc = headings.length >= 2;
+
   return (
     <div className="min-h-screen bg-canvas text-primary">
+      <ReadingProgress />
       <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-canvas/75 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-6">
           <Link
@@ -112,7 +122,7 @@ export default function PublicProjectCaseStudyPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-4xl px-6 pb-24 pt-12">
+      <main className={`mx-auto px-6 pb-24 pt-12 ${hasToc ? "max-w-4xl xl:max-w-6xl" : "max-w-4xl"}`}>
         {loading ? (
           <div className="glass-card h-64 animate-pulse rounded-2xl p-8" />
         ) : notFound || !project ? (
@@ -139,9 +149,7 @@ export default function PublicProjectCaseStudyPage() {
           >
             <header className="space-y-4 border-b border-white/[0.08] pb-8">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-surface">
-                  <Cpu className="h-4 w-4 text-accent" />
-                </div>
+                <SectionBadge turtle="raphael" size="md" alt="Case Study" />
                 <span className="font-mono text-xs text-muted">Engineering Case Study</span>
               </div>
 
@@ -203,13 +211,18 @@ export default function PublicProjectCaseStudyPage() {
                             caption: m.caption || project.name,
                           })
                         }
-                        className="glass-card group overflow-hidden rounded-2xl p-2 text-left"
+                        className="glass-card card-raphael group relative overflow-hidden rounded-2xl p-2 text-left"
                       >
-                        <img
-                          src={`/api/v1/public/media/${m.id}`}
-                          alt={m.caption || project.name}
-                          className="h-56 w-full rounded-xl object-cover transition duration-300 group-hover:scale-[1.01]"
-                        />
+                        <div className="relative overflow-hidden rounded-xl">
+                          <img
+                            src={`/api/v1/public/media/${m.id}`}
+                            alt={m.caption || project.name}
+                            className="h-56 w-full object-cover transition duration-300 group-hover:scale-[1.01]"
+                          />
+                          <span className="pointer-events-none absolute right-2.5 top-2.5 rounded-lg border border-white/15 bg-black/60 p-1.5 text-primary opacity-0 backdrop-blur-sm transition group-hover:opacity-100">
+                            <Maximize2 className="h-3.5 w-3.5" />
+                          </span>
+                        </div>
                         {m.caption && (
                           <p className="px-2 py-2 font-mono text-[11px] text-muted">{m.caption}</p>
                         )}
@@ -220,13 +233,27 @@ export default function PublicProjectCaseStudyPage() {
               </section>
             )}
 
-            <section
-              dir={project.text_direction === "rtl" ? "rtl" : "ltr"}
-              className={`glass-card rounded-2xl p-6 sm:p-8 ${project.text_direction === "rtl" ? "font-fa" : ""
-                }`}
+            <div
+              className={
+                hasToc
+                  ? "xl:grid xl:grid-cols-[minmax(0,1fr)_240px] xl:items-start xl:gap-8"
+                  : undefined
+              }
             >
-              <MarkdownRenderer content={project.content_markdown} />
-            </section>
+              <section
+                dir={project.text_direction === "rtl" ? "rtl" : "ltr"}
+                className={`glass-card rounded-2xl p-6 sm:p-8 ${project.text_direction === "rtl" ? "font-fa" : ""
+                  }`}
+              >
+                <MarkdownRenderer content={project.content_markdown} />
+              </section>
+              {hasToc && (
+                <TableOfContents
+                  headings={headings}
+                  direction={project.text_direction || "ltr"}
+                />
+              )}
+            </div>
           </motion.article>
         )}
       </main>

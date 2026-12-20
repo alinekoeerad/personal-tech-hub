@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
@@ -11,11 +11,15 @@ import {
   Eye,
   FileDown,
   Globe,
+  Maximize2,
   Pin,
   Wrench,
   X,
 } from "lucide-react";
 import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
+import { ReadingProgress } from "@/components/ui/ReadingProgress";
+import { SectionBadge } from "@/components/ui/SectionBadge";
+import { extractHeadings, TableOfContents } from "@/components/ui/TableOfContents";
 
 interface GarageMedia {
   id: string;
@@ -85,9 +89,15 @@ export default function GaragePostPage() {
   }, [lightbox]);
 
   const isRtl = post?.language === "fa";
+  const headings = useMemo(
+    () => extractHeadings(post?.content_markdown || ""),
+    [post?.content_markdown]
+  );
+  const hasToc = headings.length >= 2;
 
   return (
     <div className="min-h-screen bg-canvas text-primary">
+      <ReadingProgress />
       <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-canvas/75 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-6">
           <Link
@@ -126,7 +136,7 @@ export default function GaragePostPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-4xl px-6 pb-24 pt-12">
+      <main className={`mx-auto px-6 pb-24 pt-12 ${hasToc ? "max-w-4xl xl:max-w-6xl" : "max-w-4xl"}`}>
         {loading ? (
           <div className="glass-card h-64 animate-pulse rounded-2xl p-8" />
         ) : notFound || !post ? (
@@ -154,6 +164,7 @@ export default function GaragePostPage() {
           >
             <header className="space-y-4 border-b border-white/[0.08] pb-8">
               <div className="flex flex-wrap items-center gap-3 font-mono text-xs text-muted">
+                <SectionBadge turtle="donatello" size="md" alt="The Garage" />
                 {post.is_pinned && (
                   <span className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-accent/15 px-2.5 py-0.5 text-accent">
                     <Pin className="h-3 w-3" /> Pinned
@@ -216,9 +227,23 @@ export default function GaragePostPage() {
               </button>
             )}
 
-            <section className="glass-card rounded-2xl p-6 sm:p-8">
-              <MarkdownRenderer content={post.content_markdown} />
-            </section>
+            <div
+              className={
+                hasToc
+                  ? "xl:grid xl:grid-cols-[minmax(0,1fr)_240px] xl:items-start xl:gap-8"
+                  : undefined
+              }
+            >
+              <section className="glass-card rounded-2xl p-6 sm:p-8">
+                <MarkdownRenderer content={post.content_markdown} />
+              </section>
+              {hasToc && (
+                <TableOfContents
+                  headings={headings}
+                  direction={isRtl ? "rtl" : "ltr"}
+                />
+              )}
+            </div>
 
             {post.media && post.media.some((m) => m.media_type === "file") && (
               <section className="space-y-3">
@@ -291,14 +316,19 @@ export default function GaragePostPage() {
                               caption: m.caption || post.title,
                             })
                           }
-                          className="glass-card group overflow-hidden rounded-2xl p-2 text-left"
+                          className="glass-card card-donatello group relative overflow-hidden rounded-2xl p-2 text-left"
                         >
-                          <img
-                            src={`/api/v1/public/garage-media/${m.id}`}
-                            alt={m.caption || post.title}
-                            loading="lazy"
-                            className="h-56 w-full rounded-xl object-cover transition duration-300 group-hover:scale-[1.01]"
-                          />
+                          <div className="relative overflow-hidden rounded-xl">
+                            <img
+                              src={`/api/v1/public/garage-media/${m.id}`}
+                              alt={m.caption || post.title}
+                              loading="lazy"
+                              className="h-56 w-full object-cover transition duration-300 group-hover:scale-[1.01]"
+                            />
+                            <span className="pointer-events-none absolute right-2.5 top-2.5 rounded-lg border border-white/15 bg-black/60 p-1.5 text-primary opacity-0 backdrop-blur-sm transition group-hover:opacity-100">
+                              <Maximize2 className="h-3.5 w-3.5" />
+                            </span>
+                          </div>
                           {m.caption && (
                             <p className="px-2 py-2 font-mono text-[11px] text-muted">
                               {m.caption}
