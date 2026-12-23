@@ -207,10 +207,24 @@ func (s *Service) CollectSnapshot(ctx context.Context) Snapshot {
 	if s.docker != nil {
 		if list, err := s.docker.ListContainers(ctx); err == nil {
 			dockerOK = true
-			total = len(list)
+			var pthRunning, pthTotal int
 			for _, c := range list {
-				if c.State == "running" {
-					running++
+				name := strings.TrimPrefix(strings.ToLower(c.Name), "/")
+				if strings.HasPrefix(name, "pth-") || strings.HasPrefix(name, "pth_") {
+					pthTotal++
+					if c.State == "running" {
+						pthRunning++
+					}
+				}
+			}
+			if pthTotal > 0 {
+				running, total = pthRunning, pthTotal
+			} else {
+				total = len(list)
+				for _, c := range list {
+					if c.State == "running" {
+						running++
+					}
 				}
 			}
 		}
@@ -276,7 +290,6 @@ func probeLocalServices(ctx context.Context) (running, total int) {
 		"127.0.0.1:9000", // MinIO/Silo
 		"127.0.0.1:8081", // Go backend
 		"127.0.0.1:3000", // Next.js frontend
-		"127.0.0.1:8080", // Caddy proxy
 	}
 	total = len(addrs)
 	dialer := net.Dialer{Timeout: 250 * time.Millisecond}

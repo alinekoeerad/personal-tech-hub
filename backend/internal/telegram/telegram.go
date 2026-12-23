@@ -363,10 +363,24 @@ func (b *Bot) SendCriticalAlert(ctx context.Context, title, detail string) {
 
 // StartScheduler runs the 30-minute live status edit and 1-minute critical threshold alert evaluator.
 func (b *Bot) StartScheduler(ctx context.Context) {
+	lastReport := time.Now().UTC()
+
+	// Send an initial live status report shortly after boot so admins don't wait 30 minutes.
+	if b.cfg.TelegramBotToken != "" && b.cfg.TelegramAdminChatID != "" {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(15 * time.Second):
+			snap := b.mon.CollectSnapshot(ctx)
+			if err := b.UpsertLiveStatusMessage(ctx, snap); err != nil && b.logger != nil {
+				b.logger.Error("telegram_initial_status_failed", "error", err)
+			}
+			lastReport = time.Now().UTC()
+		}
+	}
+
 	ticker := time.NewTicker(1 * time.Minute)
 	defer ticker.Stop()
-
-	lastReport := time.Now().UTC()
 
 	for {
 		select {

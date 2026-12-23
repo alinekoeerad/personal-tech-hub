@@ -40,7 +40,7 @@ func TestCollectSnapshotFallbackWithoutPrometheus(t *testing.T) {
 	if snap.GrafanaURL != "" {
 		t.Fatalf("expected localhost GrafanaURL to be hidden in production, got %q", snap.GrafanaURL)
 	}
-	if snap.TotalContainers != 6 {
-		t.Fatalf("expected 6 probed local service slots when Docker proxy is nil, got %d", snap.TotalContainers)
+	if snap.TotalContainers != 5 {
+		t.Fatalf("expected 5 probed local service slots when Docker proxy is nil, got %d", snap.TotalContainers)
 	}
 }
