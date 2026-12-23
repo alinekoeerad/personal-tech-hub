@@ -56,6 +56,7 @@ func main() {
 	tgBot := telegram.NewBot(pool, monSvc, cfg, logger)
 	backupSvc := backup.NewService(pool, storageClient, cfg, tgBot.SendCriticalAlert, logger)
 
+	go monSvc.StartCollector(ctx)
 	go tgBot.StartScheduler(ctx)
 	go audit.StartRetentionWorker(ctx, pool, logger)
 	go backupSvc.StartDailyScheduler(ctx)

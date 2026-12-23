@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -52,23 +54,33 @@ type AlertRule struct {
 	LastTriggeredAt *time.Time `json:"last_triggered_at,omitempty"`
 }
 
-// Service queries Prometheus, Docker Socket Proxy, and alert_rules.
+// Service queries Prometheus, Docker Socket Proxy, native Linux stats, and alert_rules.
 type Service struct {
-	pool       *pgxpool.Pool
-	docker     *dockerops.Client
-	cfg        config.Config
-	logger     *slog.Logger
-	httpClient *http.Client
+	pool         *pgxpool.Pool
+	docker       *dockerops.Client
+	cfg          config.Config
+	logger       *slog.Logger
+	httpClient   *http.Client
+	startedAt    time.Time
+	mu           sync.RWMutex
+	history      []HistoryPoint
+	lastCPUTotal uint64
+	lastCPUIdle  uint64
+	lastCPUPct   float64
 }
 
 // NewService constructs a monitoring Service.
 func NewService(pool *pgxpool.Pool, docker *dockerops.Client, cfg config.Config, logger *slog.Logger) *Service {
+	tot, idle, _ := readCPUTicks()
 	return &Service{
-		pool:       pool,
-		docker:     docker,
-		cfg:        cfg,
-		logger:     logger,
-		httpClient: &http.Client{Timeout: 5 * time.Second},
+		pool:         pool,
+		docker:       docker,
+		cfg:          cfg,
+		logger:       logger,
+		httpClient:   &http.Client{Timeout: 5 * time.Second},
+		startedAt:    time.Now().UTC(),
+		lastCPUTotal: tot,
+		lastCPUIdle:  idle,
 	}
 }
 
@@ -164,7 +176,7 @@ func (s *Service) queryScalar(ctx context.Context, expr string) float64 {
 	return val
 }
 
-// CollectSnapshot gathers live host metrics from Prometheus and container counts from Docker Proxy.
+// CollectSnapshot gathers live host metrics from Prometheus (with native Linux fallback) and container/service counts.
 func (s *Service) CollectSnapshot(ctx context.Context) Snapshot {
 	cpu := s.queryScalar(ctx, `100 - (avg(rate(node_cpu_seconds_total{mode="idle"}[2m])) * 100)`)
 	ramTotal := s.queryScalar(ctx, `node_memory_MemTotal_bytes`)
@@ -172,17 +184,29 @@ func (s *Service) CollectSnapshot(ctx context.Context) Snapshot {
 	disk := s.queryScalar(ctx, `(1 - (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"})) * 100`)
 	uptimeSec := s.queryScalar(ctx, `node_time_seconds - node_boot_time_seconds`)
 
-	var ramPct, ramUsedGB, ramTotalGB float64
+	var ramPct, ramUsedGB, ramTotalGB, uptimeHours float64
 	if ramTotal > 0 {
 		used := ramTotal - ramAvail
 		ramPct = (used / ramTotal) * 100
 		ramUsedGB = used / (1024 * 1024 * 1024)
 		ramTotalGB = ramTotal / (1024 * 1024 * 1024)
+		uptimeHours = uptimeSec / 3600
+	} else {
+		cpu = s.sampleNativeCPU()
+		if usedBytes, totalBytes := readMemoryBytes(); totalBytes > 0 {
+			ramPct = (usedBytes / totalBytes) * 100
+			ramUsedGB = usedBytes / (1024 * 1024 * 1024)
+			ramTotalGB = totalBytes / (1024 * 1024 * 1024)
+		}
+		disk = readDiskPercent()
+		uptimeHours = readUptimeHours(s.startedAt)
 	}
 
 	var running, total int
+	dockerOK := false
 	if s.docker != nil {
 		if list, err := s.docker.ListContainers(ctx); err == nil {
+			dockerOK = true
 			total = len(list)
 			for _, c := range list {
 				if c.State == "running" {
@@ -191,6 +215,14 @@ func (s *Service) CollectSnapshot(ctx context.Context) Snapshot {
 			}
 		}
 	}
+	if !dockerOK {
+		running, total = probeLocalServices(ctx)
+	}
+
+	grafanaURL := s.cfg.GrafanaPublicURL
+	if s.cfg.AppEnv == "production" && strings.Contains(grafanaURL, "localhost") {
+		grafanaURL = ""
+	}
 
 	return Snapshot{
 		CPUPercent:        round1(cpu),
@@ -198,12 +230,132 @@ func (s *Service) CollectSnapshot(ctx context.Context) Snapshot {
 		RAMUsedGB:         round2(ramUsedGB),
 		RAMTotalGB:        round2(ramTotalGB),
 		DiskPercent:       round1(disk),
-		UptimeHours:       round1(uptimeSec / 3600),
+		UptimeHours:       round1(uptimeHours),
 		RunningContainers: running,
 		TotalContainers:   total,
-		GrafanaURL:        s.cfg.GrafanaPublicURL,
+		GrafanaURL:        grafanaURL,
 		CollectedAt:       time.Now().UTC().Format(time.RFC3339),
 	}
+}
+
+func (s *Service) sampleNativeCPU() float64 {
+	tot, idle, ok := readCPUTicks()
+	if !ok {
+		s.mu.RLock()
+		pct := s.lastCPUPct
+		s.mu.RUnlock()
+		return pct
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if tot > s.lastCPUTotal && s.lastCPUTotal > 0 {
+		totalDelta := float64(tot - s.lastCPUTotal)
+		idleDelta := float64(0)
+		if idle >= s.lastCPUIdle {
+			idleDelta = float64(idle - s.lastCPUIdle)
+		}
+		pct := (1.0 - (idleDelta / totalDelta)) * 100.0
+		if pct < 0 {
+			pct = 0
+		} else if pct > 100 {
+			pct = 100
+		}
+		s.lastCPUPct = pct
+	}
+	s.lastCPUTotal = tot
+	s.lastCPUIdle = idle
+	return s.lastCPUPct
+}
+
+func probeLocalServices(ctx context.Context) (running, total int) {
+	addrs := []string{
+		"127.0.0.1:5432", // PostgreSQL
+		"127.0.0.1:6379", // Redis
+		"127.0.0.1:9000", // MinIO/Silo
+		"127.0.0.1:8081", // Go backend
+		"127.0.0.1:3000", // Next.js frontend
+		"127.0.0.1:8080", // Caddy proxy
+	}
+	total = len(addrs)
+	dialer := net.Dialer{Timeout: 250 * time.Millisecond}
+	for _, addr := range addrs {
+		conn, err := dialer.DialContext(ctx, "tcp", addr)
+		if err == nil {
+			_ = conn.Close()
+			running++
+		}
+	}
+	return running, total
+}
+
+// StartCollector samples metrics into an in-memory 24h ring buffer for environments without Prometheus.
+func (s *Service) StartCollector(ctx context.Context) {
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(2 * time.Second):
+	}
+
+	s.recordSample(ctx)
+
+	ticker := time.NewTicker(15 * time.Second)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			s.recordSample(ctx)
+		}
+	}
+}
+
+func (s *Service) recordSample(ctx context.Context) {
+	snap := s.CollectSnapshot(ctx)
+	s.appendHistoryPoint(HistoryPoint{
+		Timestamp: time.Now().UTC().Unix(),
+		CPU:       snap.CPUPercent,
+		RAM:       snap.RAMPercent,
+		Disk:      snap.DiskPercent,
+	})
+}
+
+func (s *Service) appendHistoryPoint(pt HistoryPoint) {
+	const maxPoints = 5760 // 24h @ 15s intervals
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.history = append(s.history, pt)
+	if len(s.history) > maxPoints {
+		s.history = append([]HistoryPoint(nil), s.history[len(s.history)-maxPoints:]...)
+	}
+}
+
+func (s *Service) historySince(startUnix int64) []HistoryPoint {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	filtered := make([]HistoryPoint, 0, len(s.history))
+	for _, pt := range s.history {
+		if pt.Timestamp >= startUnix {
+			filtered = append(filtered, pt)
+		}
+	}
+	const maxChartPoints = 120
+	if len(filtered) <= maxChartPoints {
+		return filtered
+	}
+	step := len(filtered) / maxChartPoints
+	if step < 1 {
+		step = 1
+	}
+	sampled := make([]HistoryPoint, 0, maxChartPoints+1)
+	for i := 0; i < len(filtered); i += step {
+		sampled = append(sampled, filtered[i])
+	}
+	return sampled
 }
 
 // HandleOverview returns live host and container metrics.
@@ -266,6 +418,10 @@ func (s *Service) HandleHistory(w http.ResponseWriter, r *http.Request) {
 			RAM:       ramSeries[ts],
 			Disk:      diskSeries[ts],
 		})
+	}
+
+	if len(points) == 0 {
+		points = s.historySince(start.Unix())
 	}
 
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
