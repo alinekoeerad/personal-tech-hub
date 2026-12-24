@@ -15,7 +15,6 @@ import {
 } from "lucide-react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { FooterAiTexture } from "@/components/ui/FooterAiTexture";
-import { ThemeModeToggle } from "@/components/ui/ThemeModeToggle";
 
 interface PublicFooterProps {
   fullName?: string;
@@ -115,34 +114,38 @@ export function PublicFooter({
       className="relative mx-auto mt-20 w-full max-w-5xl scroll-mt-24 px-6 pb-10"
     >
       <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-surface/60 px-6 py-9 backdrop-blur-md sm:px-8">
-        <div aria-hidden="true" className="footer-ai-mask pointer-events-none absolute inset-0">
+        <div
+          aria-hidden="true"
+          className="footer-ai-mask pointer-events-none absolute inset-0 opacity-35"
+        >
           <FooterAiTexture />
         </div>
 
-        <div className="relative z-10 grid gap-8 md:grid-cols-3">
+        <div className="relative z-10 grid gap-8 md:grid-cols-[1.3fr_0.85fr_1.05fr]">
           {/* Column 1: Brand & Status */}
-          <div className="space-y-3">
+          <div className="min-w-0 space-y-3">
             <Link
               href="/"
-              className="inline-flex items-center gap-3 transition hover:opacity-90"
+              className="flex items-center gap-3 transition hover:opacity-90"
             >
               <BrandLogo className="h-8 w-8 shrink-0" />
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold tracking-tight text-primary">
-                  {displayName}
-                </p>
-                <p className="truncate font-mono text-[11px] text-muted">{displayHeadline}</p>
-              </div>
+              <p className="truncate text-sm font-semibold tracking-tight text-primary">
+                {displayName}
+              </p>
             </Link>
 
+            <p className="break-words text-xs leading-relaxed text-muted">
+              {displayHeadline}
+            </p>
+
             <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-canvas/70 px-3 py-1 font-mono text-[11px] text-muted">
-              <span className="h-1.5 w-1.5 rounded-full bg-healthy" />
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-healthy" />
               <span>Active · Engineering &amp; AI Systems</span>
             </div>
           </div>
 
           {/* Column 2: Navigation */}
-          <div className="space-y-3">
+          <div className="min-w-0 space-y-3">
             <p className="font-mono text-[11px] uppercase tracking-wider text-muted/80">
               Navigation
             </p>
@@ -196,7 +199,7 @@ export function PublicFooter({
           </div>
 
           {/* Column 3: Connect */}
-          <div className="space-y-3">
+          <div className="min-w-0 space-y-3">
             <p className="font-mono text-[11px] uppercase tracking-wider text-muted/80">
               Connect
             </p>
@@ -231,7 +234,6 @@ export function PublicFooter({
             &copy; {new Date().getFullYear()} {displayName}. Built with Personal Tech Hub.
           </p>
           <div className="flex items-center gap-2.5">
-            <ThemeModeToggle />
             <button
               type="button"
               onClick={scrollToTop}

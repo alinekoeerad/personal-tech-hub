@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import {
   Activity,
@@ -82,9 +82,11 @@ function getPageTitle(pathname: string): string {
   return "Admin";
 }
 
-export function AdminShell({ children }: { children: React.ReactNode }) {
+function AdminShellInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const router = useRouter();
+  const activeTab = searchParams.get("tab");
   const [user, setUser] = useState<AuthUser | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -137,7 +139,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const pageTitle = useMemo(() => getPageTitle(pathname), [pathname]);
 
   const isActive = (item: NavItem) => {
-    if (item.href.includes("?")) return false;
+    if (item.href === "/admin/content?tab=appearance") {
+      return pathname === "/admin/content" && activeTab === "appearance";
+    }
+    if (item.href === "/admin/content") {
+      return pathname === "/admin/content" && activeTab !== "appearance";
+    }
     return item.matchExact
       ? pathname === item.href
       : pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -305,5 +312,13 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         onSignOut={handleSignOut}
       />
     </div>
+  );
+}
+
+export function AdminShell({ children }: { children: React.ReactNode }) {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-canvas" />}>
+      <AdminShellInner>{children}</AdminShellInner>
+    </Suspense>
   );
 }

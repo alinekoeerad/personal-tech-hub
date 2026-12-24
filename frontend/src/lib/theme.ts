@@ -9,26 +9,26 @@ export interface ThemeColors {
 }
 
 export const DEFAULT_THEME_COLORS: ThemeColors = {
-  accent: "#3B82F6",
-  info: "#38BDF8",
-  canvas: "#0B0F17",
-  surface: "#111827",
-  border: "#1F2937",
+  accent: "#EF4444",
+  info: "#F87171",
+  canvas: "#09090B",
+  surface: "#111114",
+  border: "#27272A",
 };
 
 export const THEME_PRESETS: { name: string; colors: ThemeColors }[] = [
   {
-    name: "Midnight Slate",
+    name: "Crimson Dark",
     colors: DEFAULT_THEME_COLORS,
   },
   {
-    name: "Raphael Crimson",
+    name: "Midnight Slate",
     colors: {
-      accent: "#EF4444",
-      info: "#F87171",
-      canvas: "#09090B",
-      surface: "#111114",
-      border: "#27272A",
+      accent: "#3B82F6",
+      info: "#38BDF8",
+      canvas: "#0B0F17",
+      surface: "#111827",
+      border: "#1F2937",
     },
   },
   {

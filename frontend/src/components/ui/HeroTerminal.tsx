@@ -3,6 +3,7 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Maximize2, Minimize2, Terminal as TerminalIcon } from "lucide-react";
+import { applyColorMode, getStoredColorMode } from "@/lib/theme";
 
 interface TerminalProfile {
   full_name: string;
@@ -62,42 +63,6 @@ interface TermLine {
   onAction?: () => void;
 }
 
-const THEME_ORDER = ["raphael", "donatello", "leonardo", "michelangelo"] as const;
-
-const TURTLE_THEMES: Record<
-  string,
-  { accent: string; accentRgb: string; info: string; infoRgb: string; label: string }
-> = {
-  raphael: {
-    accent: "#EF4444",
-    accentRgb: "239 68 68",
-    info: "#F87171",
-    infoRgb: "248 113 113",
-    label: "Raphael (Crimson)",
-  },
-  donatello: {
-    accent: "#A855F7",
-    accentRgb: "168 85 247",
-    info: "#C084FC",
-    infoRgb: "192 132 252",
-    label: "Donatello (Purple)",
-  },
-  leonardo: {
-    accent: "#3B82F6",
-    accentRgb: "59 130 246",
-    info: "#60A5FA",
-    infoRgb: "96 165 250",
-    label: "Leonardo (Blue)",
-  },
-  michelangelo: {
-    accent: "#F97316",
-    accentRgb: "249 115 22",
-    info: "#FB923C",
-    infoRgb: "251 146 60",
-    label: "Michelangelo (Orange)",
-  },
-};
-
 export function HeroTerminal({
   profile,
   projects,
@@ -118,7 +83,6 @@ export function HeroTerminal({
   const [history, setHistory] = useState<string[]>([]);
   const [historyIdx, setHistoryIdx] = useState(-1);
   const [expanded, setExpanded] = useState(false);
-  const [themeIdx, setThemeIdx] = useState(0);
 
   useEffect(() => {
     if (!expanded) return;
@@ -166,7 +130,7 @@ export function HeroTerminal({
       {
         id: nextId(),
         kind: "muted",
-        text: "Type 'help' or click a command above (try: open <slug>, request <slug>, search <q>, theme donatello).",
+        text: "Type 'help' or click a command above (try: open <slug>, request <slug>, search <q>, theme light).",
       },
     ];
 
@@ -233,7 +197,7 @@ export function HeroTerminal({
           },
           {
             kind: "muted",
-            text: "open <slug> · request <slug> · search <keyword> · resume · theme <raphael|donatello|leonardo|michelangelo> · clear",
+            text: "open <slug> · request <slug> · search <keyword> · resume · theme <dark|light> · clear",
           }
         );
       } else if (cmd === "whoami") {
@@ -415,27 +379,18 @@ export function HeroTerminal({
         }
       } else if (cmd === "theme") {
         const key = arg.toLowerCase();
-        const applyTheme = (themeKey: string) => {
-          const t = TURTLE_THEMES[themeKey];
-          const root = document.documentElement;
-          root.style.setProperty("--accent", t.accent);
-          root.style.setProperty("--accent-rgb", t.accentRgb);
-          root.style.setProperty("--status-info", t.info);
-          root.style.setProperty("--status-info-rgb", t.infoRgb);
-          const idx = THEME_ORDER.indexOf(themeKey as (typeof THEME_ORDER)[number]);
-          if (idx >= 0) setThemeIdx(idx);
-          out.push({ kind: "ok", text: `✓ Theme switched to ${t.label}` });
-        };
-
-        if (!key || key === "next") {
-          const nextIdx = (themeIdx + 1) % THEME_ORDER.length;
-          applyTheme(THEME_ORDER[nextIdx]);
-        } else if (TURTLE_THEMES[key]) {
-          applyTheme(key);
+        const current = getStoredColorMode();
+        if (!key || key === "toggle") {
+          const next = current === "dark" ? "light" : "dark";
+          applyColorMode(next, true);
+          out.push({ kind: "ok", text: `✓ Switched to ${next} mode` });
+        } else if (key === "dark" || key === "light") {
+          applyColorMode(key, true);
+          out.push({ kind: "ok", text: `✓ Switched to ${key} mode` });
         } else {
           out.push({
             kind: "muted",
-            text: "Themes: theme | theme raphael | donatello | leonardo | michelangelo",
+            text: "Usage: theme | theme dark | theme light",
           });
         }
       } else {
@@ -457,7 +412,6 @@ export function HeroTerminal({
       router,
       runBoot,
       skills,
-      themeIdx,
     ]
   );
 
@@ -496,15 +450,15 @@ export function HeroTerminal({
         aria-label="Interactive engineering terminal"
         className={
           expanded
-            ? "fixed inset-4 z-50 flex flex-col overflow-hidden rounded-2xl border border-white/[0.12] bg-[#070709] shadow-[0_25px_70px_-15px_rgba(0,0,0,0.95)] sm:inset-10"
-            : "mb-12 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#070709] shadow-[0_20px_50px_-24px_rgba(0,0,0,0.85)]"
+            ? "fixed inset-4 z-50 flex flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-[0_25px_70px_-15px_rgba(0,0,0,0.45)] sm:inset-10"
+            : "mb-12 overflow-hidden rounded-2xl border border-border bg-surface shadow-[0_20px_50px_-24px_rgba(0,0,0,0.35)]"
         }
         style={{
           backgroundImage:
             "radial-gradient(ellipse 65% 55% at 88% 12%, rgb(var(--accent-rgb) / 0.12), transparent 70%)",
         }}
       >
-        <div className="border-b border-white/[0.07] bg-[#111114]/85 font-mono text-[11px] text-muted">
+        <div className="border-b border-border bg-elevated/70 font-mono text-[11px] text-muted">
           <div className="flex items-center justify-between gap-2 px-4 py-2.5">
             <div className="flex items-center gap-2.5">
               <TerminalIcon className="h-3.5 w-3.5 text-accent" />
@@ -539,7 +493,7 @@ export function HeroTerminal({
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 border-t border-white/[0.06] bg-[#0D0D10] px-4 py-2">
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-border bg-canvas/70 px-4 py-2">
             {quickCmds.map((q) => (
               <button
                 key={q}

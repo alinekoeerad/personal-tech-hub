@@ -176,7 +176,7 @@ export function TelemetryChart({ points, height = 250 }: TelemetryChartProps) {
                     x2={width - padRight}
                     y1={y}
                     y2={y}
-                    stroke="rgba(255,255,255,0.06)"
+                    stroke="var(--border)"
                     strokeDasharray={tick === 0 ? undefined : "3 3"}
                   />
                   <text
@@ -214,7 +214,8 @@ export function TelemetryChart({ points, height = 250 }: TelemetryChartProps) {
                   x2={activeX}
                   y1={padTop}
                   y2={padTop + plotH}
-                  stroke="rgba(255,255,255,0.22)"
+                  stroke="var(--text-muted)"
+                  strokeOpacity="0.45"
                   strokeDasharray="3 3"
                 />
                 {seriesMeta.map((s) =>
@@ -225,7 +226,7 @@ export function TelemetryChart({ points, height = 250 }: TelemetryChartProps) {
                       cy={getY(activePoint[s.key])}
                       r="4"
                       fill={s.color}
-                      stroke="#09090B"
+                      stroke="var(--bg-canvas)"
                       strokeWidth="1.5"
                     />
                   ) : null

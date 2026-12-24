@@ -3,65 +3,73 @@
 @tailwind utilities;
 
 :root {
-  --bg-canvas: #0B0F17;
-  --bg-canvas-rgb: 11 15 23;
-  --bg-surface: #111827;
-  --bg-surface-rgb: 17 24 39;
-  --bg-elevated: #1E293B;
-  --border: #1F2937;
-  --border-rgb: 31 41 55;
-  --text-primary: #F8FAFC;
-  --text-muted: #94A3B8;
-  --accent: #3B82F6;
-  --accent-rgb: 59 130 246;
+  --bg-canvas: #09090B;
+  --bg-canvas-rgb: 9 9 11;
+  --bg-surface: #111114;
+  --bg-surface-rgb: 17 17 20;
+  --bg-elevated: #18181B;
+  --border: #27272A;
+  --border-rgb: 39 39 42;
+  --text-primary: #FAFAFA;
+  --text-muted: #A1A1AA;
+  --accent: #EF4444;
+  --accent-rgb: 239 68 68;
   --status-healthy: #22C55E;
   --status-warning: #F59E0B;
   --status-critical: #EF4444;
-  --status-info: #38BDF8;
-  --status-info-rgb: 56 189 248;
+  --status-info: #F87171;
+  --status-info-rgb: 248 113 113;
 
-  --glass-bg: rgba(17, 24, 39, 0.78);
-  --glass-card-bg: rgba(17, 24, 39, 0.86);
+  --glass-bg: rgba(17, 17, 20, 0.76);
+  --glass-card-bg: rgba(17, 17, 20, 0.85);
   --glass-border: rgba(255, 255, 255, 0.08);
   --glass-border-hover: rgba(255, 255, 255, 0.16);
   --glass-highlight: rgba(255, 255, 255, 0.06);
   --glass-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.75);
-  --input-bg: rgba(9, 12, 20, 0.9);
+  --input-bg: rgba(9, 9, 11, 0.9);
   --input-border: rgba(255, 255, 255, 0.1);
   --grid-line: rgba(255, 255, 255, 0.035);
   --scrollbar-thumb: rgba(255, 255, 255, 0.14);
   --scrollbar-thumb-hover: rgba(255, 255, 255, 0.24);
-  --mermaid-bg: #070A10;
-  --mermaid-node-fill: #141B29;
+  --mermaid-bg: #070709;
+  --mermaid-node-fill: #141418;
   --mermaid-node-stroke: rgba(255, 255, 255, 0.16);
+  --code-bg: #09090D;
 }
 
 html.light {
   color-scheme: light;
-  --bg-canvas: #F8FAFC;
-  --bg-canvas-rgb: 248 250 252;
-  --bg-surface: #FFFFFF;
-  --bg-surface-rgb: 255 255 255;
-  --bg-elevated: #F1F5F9;
-  --border: #E2E8F0;
-  --border-rgb: 226 232 240;
-  --text-primary: #0F172A;
-  --text-muted: #475569;
+  --bg-canvas: #E8E6E1;
+  --bg-canvas-rgb: 232 230 225;
+  --bg-surface: #F3F1EC;
+  --bg-surface-rgb: 243 241 236;
+  --bg-elevated: #DFDCD4;
+  --border: #CCC8BE;
+  --border-rgb: 204 200 190;
+  --text-primary: #1C1917;
+  --text-muted: #57534E;
 
-  --glass-bg: rgba(255, 255, 255, 0.86);
-  --glass-card-bg: rgba(255, 255, 255, 0.94);
-  --glass-border: rgba(15, 23, 42, 0.09);
-  --glass-border-hover: rgba(15, 23, 42, 0.18);
-  --glass-highlight: rgba(255, 255, 255, 0.9);
-  --glass-shadow: 0 20px 45px -24px rgba(15, 23, 42, 0.16);
-  --input-bg: rgba(255, 255, 255, 0.96);
-  --input-border: rgba(15, 23, 42, 0.14);
-  --grid-line: rgba(15, 23, 42, 0.05);
-  --scrollbar-thumb: rgba(15, 23, 42, 0.16);
-  --scrollbar-thumb-hover: rgba(15, 23, 42, 0.28);
-  --mermaid-bg: #F1F5F9;
-  --mermaid-node-fill: #FFFFFF;
-  --mermaid-node-stroke: rgba(15, 23, 42, 0.16);
+  --glass-bg: rgba(243, 241, 236, 0.9);
+  --glass-card-bg: rgba(243, 241, 236, 0.95);
+  --glass-border: rgba(28, 25, 23, 0.12);
+  --glass-border-hover: rgba(28, 25, 23, 0.24);
+  --glass-highlight: rgba(255, 255, 255, 0.55);
+  --glass-shadow: 0 18px 40px -24px rgba(28, 25, 23, 0.14);
+  --input-bg: #FAF9F6;
+  --input-border: rgba(28, 25, 23, 0.18);
+  --grid-line: rgba(28, 25, 23, 0.055);
+  --scrollbar-thumb: rgba(28, 25, 23, 0.18);
+  --scrollbar-thumb-hover: rgba(28, 25, 23, 0.3);
+  --mermaid-bg: #E5E2DC;
+  --mermaid-node-fill: #F3F1EC;
+  --mermaid-node-stroke: rgba(28, 25, 23, 0.18);
+  --code-bg: #E2DFD7;
+}
+
+html.light body {
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -15%, rgb(var(--accent-rgb) / 0.05), transparent 70%),
+    radial-gradient(ellipse 60% 40% at 85% 10%, rgb(var(--status-info-rgb) / 0.03), transparent 65%);
 }
 
 html {
@@ -168,6 +176,24 @@ html.light .bg-white\/10 {
   .mermaid-pipeline svg .node circle {
     fill: var(--mermaid-node-fill) !important;
     stroke: var(--mermaid-node-stroke) !important;
+    stroke-width: 1.25px !important;
+  }
+
+  .mermaid-pipeline svg text,
+  .mermaid-pipeline svg .nodeLabel,
+  .mermaid-pipeline svg .label,
+  .mermaid-pipeline svg .edgeLabel,
+  .mermaid-pipeline svg foreignObject span,
+  .mermaid-pipeline svg foreignObject div,
+  .mermaid-pipeline svg foreignObject p {
+    color: var(--text-primary) !important;
+    fill: var(--text-primary) !important;
+  }
+
+  .mermaid-pipeline svg .edgeLabel rect,
+  .mermaid-pipeline svg .labelBkg {
+    fill: var(--mermaid-bg) !important;
+    background-color: var(--mermaid-bg) !important;
   }
 
   .footer-ai-mask {

@@ -10,6 +10,20 @@ import {
   readCachedThemeColors,
 } from "@/lib/theme";
 
+function setDocumentFavicon(href: string) {
+  if (typeof document === "undefined") return;
+  const rels = ["icon", "shortcut icon", "apple-touch-icon"];
+  for (const rel of rels) {
+    let link = document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`);
+    if (!link) {
+      link = document.createElement("link");
+      link.rel = rel;
+      document.head.appendChild(link);
+    }
+    link.href = href;
+  }
+}
+
 export function Providers({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const mode = getStoredColorMode();
@@ -29,9 +43,29 @@ export function Providers({ children }: { children: React.ReactNode }) {
         .catch(() => {});
     };
 
+    let logoVersion = 0;
+    const syncFavicon = () => {
+      const candidate =
+        logoVersion > 0 ? `/api/v1/public/logo?v=${logoVersion}` : "/api/v1/public/logo";
+      const probe = new window.Image();
+      probe.onload = () => setDocumentFavicon(candidate);
+      probe.onerror = () => setDocumentFavicon("/logo.png");
+      probe.src = candidate;
+    };
+
+    const onLogoUpdated = () => {
+      logoVersion += 1;
+      syncFavicon();
+    };
+
     loadTheme();
+    syncFavicon();
     window.addEventListener("pth-theme-updated", loadTheme);
-    return () => window.removeEventListener("pth-theme-updated", loadTheme);
+    window.addEventListener("pth-logo-updated", onLogoUpdated);
+    return () => {
+      window.removeEventListener("pth-theme-updated", loadTheme);
+      window.removeEventListener("pth-logo-updated", onLogoUpdated);
+    };
   }, []);
 
   return (

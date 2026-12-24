@@ -275,7 +275,7 @@ export default function PublicProjectCaseStudyPage() {
               <button
                 type="button"
                 onClick={() => setLightbox(null)}
-                className="btn-press absolute right-4 top-4 z-10 rounded-full border border-white/15 bg-black/70 p-2 text-primary backdrop-blur-md hover:bg-black"
+                className="btn-press absolute right-4 top-4 z-10 rounded-full border border-white/15 bg-black/70 p-2 text-white backdrop-blur-md hover:bg-black"
                 aria-label="Close preview"
               >
                 <X className="h-4 w-4" />

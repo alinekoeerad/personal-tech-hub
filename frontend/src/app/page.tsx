@@ -285,25 +285,54 @@ export default function PortfolioHomePage() {
 
   useEffect(() => {
     const ids = ["projects", "garage", "experience", "contact"];
-    const elements = ids
-      .map((id) => document.getElementById(id))
-      .filter((el): el is HTMLElement => el !== null);
-    if (elements.length === 0) return;
+    let rafId = 0;
 
-    const observer = new IntersectionObserver(
-      (obsEntries) => {
-        const visible = obsEntries
-          .filter((e) => e.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        if (visible.length > 0) {
-          setActiveSection(visible[0].target.id);
+    const updateActive = () => {
+      rafId = 0;
+      const elements = ids
+        .map((id) => document.getElementById(id))
+        .filter((el): el is HTMLElement => el !== null);
+      if (elements.length === 0) return;
+
+      const nearBottom =
+        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 40;
+      if (nearBottom && document.getElementById("contact")) {
+        setActiveSection("contact");
+        return;
+      }
+
+      if (window.scrollY < 100) {
+        setActiveSection("");
+        return;
+      }
+
+      const threshold = window.innerHeight * 0.35;
+      let current = "";
+      for (const el of elements) {
+        if (el.getBoundingClientRect().top <= threshold) {
+          current = el.id;
         }
-      },
-      { rootMargin: "-25% 0px -60% 0px", threshold: 0.05 }
-    );
+      }
+      setActiveSection(current);
+    };
 
-    for (const el of elements) observer.observe(el);
-    return () => observer.disconnect();
+    const scheduleUpdate = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(updateActive);
+      }
+    };
+
+    updateActive();
+    window.addEventListener("scroll", scheduleUpdate, { passive: true });
+    window.addEventListener("resize", scheduleUpdate, { passive: true });
+    window.addEventListener("hashchange", scheduleUpdate);
+
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", scheduleUpdate);
+      window.removeEventListener("resize", scheduleUpdate);
+      window.removeEventListener("hashchange", scheduleUpdate);
+    };
   }, [projects.length, garagePosts.length, entries.length]);
 
   const experiences = entries.filter((e) => e.entry_type === "experience");
@@ -445,36 +474,17 @@ export default function PortfolioHomePage() {
                       caption: profile.full_name,
                     })
                   }
-                  className="group relative block aspect-[4/3] w-full overflow-hidden bg-canvas text-left sm:aspect-[4/4]"
+                  className="group relative block aspect-[4/5] max-h-[420px] w-full overflow-hidden bg-canvas text-left"
                   aria-label={`View ${profile.full_name} portrait`}
                 >
                   <img
                     src="/api/v1/public/avatar"
                     alt={profile.full_name}
-                    className="h-full w-full object-cover object-top transition duration-500 group-hover:scale-[1.03]"
+                    className="h-full w-full object-cover object-[50%_20%] transition duration-500 group-hover:scale-[1.02]"
                   />
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent"
-                  />
-                  <div className="absolute inset-x-4 bottom-4 flex items-end justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-base font-semibold text-white">
-                        {profile.full_name}
-                      </p>
-                      <p className="mt-0.5 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/45 px-2.5 py-0.5 font-mono text-[11px] text-white/90 backdrop-blur-md">
-                        <span className="h-1.5 w-1.5 rounded-full bg-healthy" />
-                        <span>Active · Tehran</span>
-                      </p>
-                    </div>
-                  </div>
                 </button>
               ) : (
                 <div className="relative flex aspect-[4/3] w-full flex-col justify-between bg-gradient-to-br from-accent/15 via-surface to-canvas p-6">
-                  <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-white/15 bg-canvas/70 px-2.5 py-1 font-mono text-[11px] text-muted">
-                    <span className="h-1.5 w-1.5 rounded-full bg-healthy" />
-                    <span>Active · Tehran</span>
-                  </span>
                   <div>
                     <p className="font-mono text-4xl font-bold tracking-tight text-accent/80">
                       {profile.full_name
@@ -484,15 +494,22 @@ export default function PortfolioHomePage() {
                         .map((w) => w[0]?.toUpperCase())
                         .join("")}
                     </p>
-                    <p className="mt-2 text-base font-semibold text-primary">
-                      {profile.full_name}
-                    </p>
-                    <p className="font-mono text-xs text-muted">{profile.headline}</p>
+                    <p className="mt-2 font-mono text-xs text-muted">{profile.headline}</p>
                   </div>
                 </div>
               )}
 
               <div className="space-y-4 p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="truncate text-base font-semibold text-primary">
+                    {profile.full_name}
+                  </p>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-canvas/70 px-2.5 py-0.5 font-mono text-[11px] text-muted">
+                    <span className="h-1.5 w-1.5 rounded-full bg-healthy" />
+                    <span>Active · Tehran</span>
+                  </span>
+                </div>
+
                 <div className="grid grid-cols-3 gap-2.5">
                   <a
                     href="#projects"
@@ -1134,7 +1151,7 @@ export default function PortfolioHomePage() {
               <button
                 type="button"
                 onClick={() => setLightbox(null)}
-                className="btn-press absolute right-4 top-4 z-10 rounded-full border border-white/15 bg-black/70 p-2 text-primary backdrop-blur-md hover:bg-black"
+                className="btn-press absolute right-4 top-4 z-10 rounded-full border border-white/15 bg-black/70 p-2 text-white backdrop-blur-md hover:bg-black"
                 aria-label="Close preview"
               >
                 <X className="h-4 w-4" />

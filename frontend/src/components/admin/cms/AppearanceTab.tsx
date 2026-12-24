@@ -79,7 +79,7 @@ export function AppearanceTab({
       setThemeColors(merged);
       applyThemeColors(merged, true);
       window.dispatchEvent(new Event("pth-theme-updated"));
-      toast.success(isReset ? "Reset to Midnight Slate default." : "Theme palette saved.");
+      toast.success(isReset ? "Reset to default theme." : "Theme palette saved.");
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Failed to save theme colors");
     } finally {
@@ -93,11 +93,11 @@ export function AppearanceTab({
     applyThemeColors(next, false);
   }
 
-  const previewBg = previewMode === "dark" ? themeColors.canvas : "#F8FAFC";
-  const previewSurface = previewMode === "dark" ? themeColors.surface : "#FFFFFF";
-  const previewBorder = previewMode === "dark" ? themeColors.border : "#E2E8F0";
-  const previewText = previewMode === "dark" ? "#F8FAFC" : "#0F172A";
-  const previewMuted = previewMode === "dark" ? "#94A3B8" : "#475569";
+  const previewBg = previewMode === "dark" ? themeColors.canvas : "#E8E6E1";
+  const previewSurface = previewMode === "dark" ? themeColors.surface : "#F3F1EC";
+  const previewBorder = previewMode === "dark" ? themeColors.border : "#CCC8BE";
+  const previewText = previewMode === "dark" ? "#FAFAFA" : "#1C1917";
+  const previewMuted = previewMode === "dark" ? "#A1A1AA" : "#57534E";
 
   return (
     <div className="space-y-6">

@@ -6,6 +6,7 @@ import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import { Check, Copy, Maximize2, X } from "lucide-react";
+import { ColorMode, getStoredColorMode } from "@/lib/theme";
 import { slugifyHeading } from "./TableOfContents";
 
 interface MarkdownRendererProps {
@@ -31,9 +32,22 @@ function MermaidBlock({ chart }: { chart: string }) {
   const [failed, setFailed] = useState(false);
   const [copied, setCopied] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [colorMode, setColorMode] = useState<ColorMode>("dark");
+
+  useEffect(() => {
+    setColorMode(getStoredColorMode());
+    const onModeChanged = () => setColorMode(getStoredColorMode());
+    window.addEventListener("pth-color-mode-changed", onModeChanged);
+    window.addEventListener("pth-theme-updated", onModeChanged);
+    return () => {
+      window.removeEventListener("pth-color-mode-changed", onModeChanged);
+      window.removeEventListener("pth-theme-updated", onModeChanged);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
+    const isLight = colorMode === "light";
     const accent =
       getComputedStyle(document.documentElement)
         .getPropertyValue("--accent")
@@ -44,21 +58,41 @@ function MermaidBlock({ chart }: { chart: string }) {
         const mermaid = mod.default;
         mermaid.initialize({
           startOnLoad: false,
-          theme: "dark",
+          theme: isLight ? "default" : "dark",
           securityLevel: "strict",
-          themeVariables: {
-            darkMode: true,
-            background: "#070709",
-            primaryColor: "#141418",
-            primaryTextColor: "#FAFAFA",
-            primaryBorderColor: accent,
-            lineColor: accent,
-            secondaryColor: "#111114",
-            tertiaryColor: "#18181B",
-          },
+          themeVariables: isLight
+            ? {
+                darkMode: false,
+                background: "#E5E2DC",
+                primaryColor: "#F3F1EC",
+                primaryTextColor: "#1C1917",
+                textColor: "#1C1917",
+                nodeTextColor: "#1C1917",
+                primaryBorderColor: "#B5B0A4",
+                lineColor: accent,
+                secondaryColor: "#DFDCD4",
+                tertiaryColor: "#E8E6E1",
+                edgeLabelBackground: "#E5E2DC",
+              }
+            : {
+                darkMode: true,
+                background: "#070709",
+                primaryColor: "#141418",
+                primaryTextColor: "#FAFAFA",
+                textColor: "#FAFAFA",
+                nodeTextColor: "#FAFAFA",
+                primaryBorderColor: accent,
+                lineColor: accent,
+                secondaryColor: "#111114",
+                tertiaryColor: "#18181B",
+                edgeLabelBackground: "#070709",
+              },
         });
-        const rendered = await mermaid.render(`mmd-${id}`, chart);
-        if (active) setSvg(rendered.svg);
+        const rendered = await mermaid.render(`mmd-${id}-${colorMode}`, chart);
+        if (active) {
+          setFailed(false);
+          setSvg(rendered.svg);
+        }
       })
       .catch(() => {
         if (active) setFailed(true);
@@ -66,7 +100,7 @@ function MermaidBlock({ chart }: { chart: string }) {
     return () => {
       active = false;
     };
-  }, [chart, id]);
+  }, [chart, id, colorMode]);
 
   useEffect(() => {
     if (!expanded) return;
@@ -81,7 +115,7 @@ function MermaidBlock({ chart }: { chart: string }) {
     return (
       <pre
         dir="ltr"
-        className="overflow-x-auto rounded-xl border border-white/10 bg-[#070709] p-4 text-left font-mono text-xs text-muted"
+        className="overflow-x-auto rounded-xl border border-border bg-[var(--code-bg)] p-4 text-left font-mono text-xs text-muted"
       >
         {chart}
       </pre>
@@ -90,7 +124,7 @@ function MermaidBlock({ chart }: { chart: string }) {
 
   if (!svg) {
     return (
-      <div className="rounded-xl border border-white/10 bg-[#070709] p-6 text-center font-mono text-xs text-muted">
+      <div className="rounded-xl border border-border bg-surface p-6 text-center font-mono text-xs text-muted">
         Rendering architecture pipeline...
       </div>
     );
@@ -100,9 +134,9 @@ function MermaidBlock({ chart }: { chart: string }) {
     <>
       <div
         dir="ltr"
-        className="my-5 overflow-hidden rounded-2xl border border-white/10 bg-[#070709]"
+        className="my-5 overflow-hidden rounded-2xl border border-border bg-surface"
       >
-        <div className="flex items-center justify-between border-b border-white/[0.07] bg-[#111114]/80 px-3.5 py-2 font-mono text-[11px] text-muted">
+        <div className="flex items-center justify-between border-b border-border bg-elevated/80 px-3.5 py-2 font-mono text-[11px] text-muted">
           <span className="inline-flex items-center gap-2">
             <span className="h-1.5 w-1.5 rounded-full bg-accent" />
             <span>// ARCHITECTURE PIPELINE</span>
@@ -150,7 +184,7 @@ function MermaidBlock({ chart }: { chart: string }) {
             <button
               type="button"
               onClick={() => setExpanded(false)}
-              className="btn-press absolute right-4 top-4 rounded-full border border-white/15 bg-black/70 p-2 text-primary hover:bg-black"
+              className="btn-press absolute right-4 top-4 rounded-full border border-white/15 bg-black/70 p-2 text-white hover:bg-black"
               aria-label="Close diagram"
             >
               <X className="h-4 w-4" />
@@ -287,7 +321,7 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps) {
               );
             }
             return (
-              <blockquote className="border-s-2 border-accent/60 bg-white/[0.02] py-1 ps-4 text-muted italic">
+              <blockquote className="border-s-2 border-accent/60 bg-elevated/40 py-1.5 ps-4 text-primary/85 italic">
                 {children}
               </blockquote>
             );
@@ -308,7 +342,7 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps) {
             return (
               <code
                 dir="ltr"
-                className="rounded-md border border-white/10 bg-canvas px-1.5 py-0.5 font-mono text-xs text-info [unicode-bidi:isolate]"
+                className="rounded-md border border-border bg-elevated/90 px-1.5 py-0.5 font-mono text-xs font-medium text-primary [unicode-bidi:isolate]"
                 {...props}
               >
                 {children}
@@ -331,25 +365,25 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps) {
             return (
               <pre
                 dir="ltr"
-                className="overflow-x-auto rounded-xl border border-white/10 bg-[#070709] p-4 text-left font-mono text-xs leading-relaxed"
+                className="overflow-x-auto rounded-xl border border-border bg-[var(--code-bg)] p-4 text-left font-mono text-xs leading-relaxed text-primary"
               >
                 {children}
               </pre>
             );
           },
           table: ({ children }) => (
-            <div className="overflow-x-auto rounded-xl border border-white/10">
+            <div className="overflow-x-auto rounded-xl border border-border bg-surface/50">
               <table className="w-full text-start text-xs">{children}</table>
             </div>
           ),
           thead: ({ children }) => (
-            <thead className="border-b border-white/10 bg-white/[0.03] text-primary">
+            <thead className="border-b border-border bg-elevated/70 text-primary">
               {children}
             </thead>
           ),
           th: ({ children }) => <th className="px-3.5 py-2.5 font-semibold">{children}</th>,
           td: ({ children }) => (
-            <td className="border-t border-white/[0.06] px-3.5 py-2.5 text-muted">{children}</td>
+            <td className="border-t border-border/70 px-3.5 py-2.5 text-primary/85">{children}</td>
           ),
           img: ({ src, alt, width }) => {
             const url = typeof src === "string" ? src : "";
