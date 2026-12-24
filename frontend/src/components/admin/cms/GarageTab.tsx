@@ -36,8 +36,10 @@ export function GarageTab({
   const [gMdMode, setGMdMode] = useState<"write" | "preview">("write");
   const [savingGarage, setSavingGarage] = useState(false);
   const [gCoverFile, setGCoverFile] = useState<File | null>(null);
+  const [uploadingCover, setUploadingCover] = useState(false);
   const [gCoverBust, setGCoverBust] = useState(() => Date.now());
   const [gMediaFile, setGMediaFile] = useState<File | null>(null);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
   const [gMediaCaption, setGMediaCaption] = useState("");
 
   const currentGaragePost = garagePosts.find((p) => p.id === selectedGarageId);
@@ -139,22 +141,27 @@ export function GarageTab({
 
   async function uploadGarageCover(e: FormEvent) {
     e.preventDefault();
-    if (!gCoverFile || !selectedGarageId) return;
-    const form = new FormData();
-    form.append("file", gCoverFile);
-    const res = await fetch(`/api/v1/admin/content/garage/${selectedGarageId}/cover`, {
-      method: "POST",
-      credentials: "include",
-      body: form,
-    });
-    if (!res.ok) {
-      toast.error("Cover upload failed");
-      return;
+    if (!gCoverFile || !selectedGarageId || uploadingCover) return;
+    setUploadingCover(true);
+    try {
+      const form = new FormData();
+      form.append("file", gCoverFile);
+      const res = await fetch(`/api/v1/admin/content/garage/${selectedGarageId}/cover`, {
+        method: "POST",
+        credentials: "include",
+        body: form,
+      });
+      if (!res.ok) {
+        toast.error("Cover upload failed");
+        return;
+      }
+      setGCoverFile(null);
+      setGCoverBust(Date.now());
+      toast.success("Cover image uploaded.");
+      await onReload(selectedGarageId);
+    } finally {
+      setUploadingCover(false);
     }
-    setGCoverFile(null);
-    setGCoverBust(Date.now());
-    toast.success("Cover image uploaded.");
-    await onReload(selectedGarageId);
   }
 
   async function deleteGarageCover() {
@@ -168,23 +175,28 @@ export function GarageTab({
 
   async function uploadGarageMedia(e: FormEvent) {
     e.preventDefault();
-    if (!gMediaFile || !selectedGarageId) return;
-    const form = new FormData();
-    form.append("file", gMediaFile);
-    form.append("caption", gMediaCaption);
-    const res = await fetch(`/api/v1/admin/content/garage/${selectedGarageId}/media`, {
-      method: "POST",
-      credentials: "include",
-      body: form,
-    });
-    if (!res.ok) {
-      toast.error("Media upload failed");
-      return;
+    if (!gMediaFile || !selectedGarageId || uploadingMedia) return;
+    setUploadingMedia(true);
+    try {
+      const form = new FormData();
+      form.append("file", gMediaFile);
+      form.append("caption", gMediaCaption);
+      const res = await fetch(`/api/v1/admin/content/garage/${selectedGarageId}/media`, {
+        method: "POST",
+        credentials: "include",
+        body: form,
+      });
+      if (!res.ok) {
+        toast.error("Media upload failed");
+        return;
+      }
+      setGMediaFile(null);
+      setGMediaCaption("");
+      toast.success("Inline media uploaded.");
+      await onReload(selectedGarageId);
+    } finally {
+      setUploadingMedia(false);
     }
-    setGMediaFile(null);
-    setGMediaCaption("");
-    toast.success("Inline media uploaded.");
-    await onReload(selectedGarageId);
   }
 
   async function deleteGarageMedia(mediaId: string) {
@@ -523,10 +535,10 @@ export function GarageTab({
               />
               <button
                 type="submit"
-                disabled={!gCoverFile}
+                disabled={!gCoverFile || uploadingCover}
                 className="btn-press rounded-xl bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent/90 disabled:opacity-50"
               >
-                Upload Cover
+                {uploadingCover ? "Uploading..." : "Upload Cover"}
               </button>
             </form>
 
@@ -549,10 +561,10 @@ export function GarageTab({
               />
               <button
                 type="submit"
-                disabled={!gMediaFile}
+                disabled={!gMediaFile || uploadingMedia}
                 className="btn-press rounded-xl bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent/90 disabled:opacity-50"
               >
-                Upload Inline Media
+                {uploadingMedia ? "Uploading..." : "Upload Inline Media"}
               </button>
 
               {currentGaragePost && currentGaragePost.media?.length > 0 && (

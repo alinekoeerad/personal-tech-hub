@@ -21,10 +21,15 @@ const vazirmatn = Vazirmatn({
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Personal Tech Hub",
-  description: "Modular self-hosted engineering hub and portfolio.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const portfolio = await fetchServerPortfolio();
+  const name = portfolio?.profile?.full_name?.trim();
+  const headline = portfolio?.profile?.headline?.trim();
+  return {
+    title: name ? `${name}${headline ? ` — ${headline}` : ""}` : "Personal Tech Hub",
+    description: headline || "Modular self-hosted engineering hub and portfolio.",
+  };
+}
 
 const colorModeInitScript = `
 (function(){
@@ -75,10 +80,20 @@ export default async function RootLayout({
         )}
         <script dangerouslySetInnerHTML={{ __html: colorModeInitScript }} />
       </head>
-      <body className="min-h-screen bg-canvas font-sans text-primary">
+      <body className="min-h-screen overflow-x-clip bg-canvas font-sans text-primary">
         <Providers
           initialThemeColors={portfolio?.profile?.theme_colors}
           initialHasLogo={initialHasLogo}
+          initialSiteMeta={
+            portfolio?.profile
+              ? {
+                  fullName: portfolio.profile.full_name,
+                  headline: portfolio.profile.headline,
+                  hasResume: portfolio.profile.has_resume,
+                  socialLinks: portfolio.profile.social_links,
+                }
+              : undefined
+          }
         >
           {children}
         </Providers>

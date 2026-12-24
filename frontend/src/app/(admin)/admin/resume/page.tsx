@@ -443,7 +443,9 @@ export default function AdminResumeBuilderPage() {
                   <div className="flex items-center gap-2">
                     <input
                       type="color"
-                      value={data.accentColor}
+                      value={
+                        /^#[0-9a-fA-F]{6}$/.test(data.accentColor) ? data.accentColor : "#2563EB"
+                      }
                       onChange={(e) =>
                         setData((prev) => ({ ...prev, accentColor: e.target.value.toUpperCase() }))
                       }

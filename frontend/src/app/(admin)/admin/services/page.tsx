@@ -673,7 +673,7 @@ export default function AdminServicesPage() {
             </div>
           </div>
 
-          <pre className="flex-1 overflow-auto rounded-xl border border-border bg-[#070709] p-4 font-mono text-xs leading-relaxed">
+          <pre className="flex-1 overflow-auto rounded-xl border border-border bg-[var(--code-bg)] p-4 font-mono text-xs leading-relaxed text-primary">
             {filteredLogs.length === 0 ? (
               <span className="text-muted">No container logs available.</span>
             ) : (

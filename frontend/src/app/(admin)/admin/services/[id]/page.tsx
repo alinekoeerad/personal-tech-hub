@@ -380,7 +380,7 @@ export default function ServiceDetailPage() {
             </div>
           </div>
 
-          <pre className="h-[460px] overflow-auto bg-[#070709] p-4 font-mono text-xs leading-relaxed">
+          <pre className="h-[460px] overflow-auto bg-[var(--code-bg)] p-4 font-mono text-xs leading-relaxed text-primary">
             {filteredLogs.length === 0 ? (
               <span className="text-muted">No container logs available.</span>
             ) : (

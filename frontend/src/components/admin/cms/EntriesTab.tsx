@@ -31,6 +31,7 @@ export function EntriesTab({ entries, onReload }: EntriesTabProps) {
   const [entryDesc, setEntryDesc] = useState("");
   const [entryDirection, setEntryDirection] = useState<"ltr" | "rtl">("ltr");
   const [entrySortOrder, setEntrySortOrder] = useState<number>(0);
+  const [addingEntry, setAddingEntry] = useState(false);
 
   // Edit entry state
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
@@ -61,6 +62,8 @@ export function EntriesTab({ entries, onReload }: EntriesTabProps) {
 
   async function addEntry(e: FormEvent) {
     e.preventDefault();
+    if (addingEntry) return;
+    setAddingEntry(true);
     try {
       await apiFetch("/api/v1/admin/content/entries", {
         method: "POST",
@@ -80,6 +83,8 @@ export function EntriesTab({ entries, onReload }: EntriesTabProps) {
       await onReload();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Failed to add entry");
+    } finally {
+      setAddingEntry(false);
     }
   }
 
@@ -201,9 +206,10 @@ export function EntriesTab({ entries, onReload }: EntriesTabProps) {
         <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2">
           <button
             type="submit"
-            className="btn-press inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent/90"
+            disabled={addingEntry}
+            className="btn-press inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent/90 disabled:opacity-50"
           >
-            <Plus className="h-4 w-4" /> Add Entry
+            <Plus className="h-4 w-4" /> {addingEntry ? "Adding..." : "Add Entry"}
           </button>
           <div className="inline-flex items-center gap-2">
             <span className="text-xs text-muted">Direction:</span>

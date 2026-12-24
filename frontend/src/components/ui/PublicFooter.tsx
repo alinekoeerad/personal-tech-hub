@@ -13,6 +13,7 @@ import {
   Search,
   Send,
 } from "lucide-react";
+import { useBrandContext } from "@/components/Providers";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { FooterAiTexture } from "@/components/ui/FooterAiTexture";
 import { fetchPublicPortfolioCached } from "@/lib/public-portfolio";
@@ -81,10 +82,15 @@ export function PublicFooter({
   onOpenPalette,
 }: PublicFooterProps) {
   const managedExternally = fullName !== undefined;
-  const [fetchedName, setFetchedName] = useState("Ali Nekoee Rad");
-  const [fetchedHeadline, setFetchedHeadline] = useState("Software & AI Systems Engineer");
-  const [fetchedResume, setFetchedResume] = useState(false);
-  const [fetchedSocial, setFetchedSocial] = useState<Record<string, string>>({});
+  const siteMeta = useBrandContext();
+  const [fetchedName, setFetchedName] = useState(siteMeta.fullName || "Ali Nekoee Rad");
+  const [fetchedHeadline, setFetchedHeadline] = useState(
+    siteMeta.headline || "Software & AI Systems Engineer"
+  );
+  const [fetchedResume, setFetchedResume] = useState(Boolean(siteMeta.hasResume));
+  const [fetchedSocial, setFetchedSocial] = useState<Record<string, string>>(
+    siteMeta.socialLinks || {}
+  );
 
   useEffect(() => {
     if (managedExternally) return;
@@ -228,7 +234,7 @@ export function PublicFooter({
 
         {/* Bottom Bar */}
         <div className="relative z-10 mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.07] pt-5 text-xs text-muted">
-          <p className="font-mono text-[11px]">
+          <p suppressHydrationWarning className="font-mono text-[11px]">
             &copy; {new Date().getFullYear()} {displayName}. Built with Personal Tech Hub.
           </p>
           <div className="flex items-center gap-2.5">

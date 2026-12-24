@@ -29,34 +29,40 @@ export function AppearanceTab({
   const toast = useToast();
   const [logoBust, setLogoBust] = useState(() => Date.now());
   const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
   const [savingTheme, setSavingTheme] = useState(false);
   const [previewMode, setPreviewMode] = useState<"dark" | "light">("dark");
 
   async function uploadLogo(e: FormEvent) {
     e.preventDefault();
-    if (!logoFile) return;
-    const form = new FormData();
-    form.append("file", logoFile);
-    const res = await fetch("/api/v1/admin/content/logo", {
-      method: "POST",
-      credentials: "include",
-      body: form,
-    });
-    if (!res.ok) {
-      toast.error("Brand logo upload failed");
-      return;
-    }
-    setLogoFile(null);
-    setHasLogo(true);
-    const now = Date.now();
-    setLogoBust(now);
+    if (!logoFile || uploadingLogo) return;
+    setUploadingLogo(true);
     try {
-      localStorage.setItem("pth_logo_v", String(now));
-    } catch {
-      // ignore storage errors
+      const form = new FormData();
+      form.append("file", logoFile);
+      const res = await fetch("/api/v1/admin/content/logo", {
+        method: "POST",
+        credentials: "include",
+        body: form,
+      });
+      if (!res.ok) {
+        toast.error("Brand logo upload failed");
+        return;
+      }
+      setLogoFile(null);
+      setHasLogo(true);
+      const now = Date.now();
+      setLogoBust(now);
+      try {
+        localStorage.setItem("pth_logo_v", String(now));
+      } catch {
+        // ignore storage errors
+      }
+      window.dispatchEvent(new Event("pth-logo-updated"));
+      toast.success("Brand logo updated.");
+    } finally {
+      setUploadingLogo(false);
     }
-    window.dispatchEvent(new Event("pth-logo-updated"));
-    toast.success("Brand logo updated.");
   }
 
   async function deleteLogo() {
@@ -356,10 +362,10 @@ export function AppearanceTab({
         />
         <button
           type="submit"
-          disabled={!logoFile}
+          disabled={!logoFile || uploadingLogo}
           className="btn-press rounded-xl border border-accent/30 bg-accent/15 px-4 py-2 text-xs font-medium text-accent hover:bg-accent/25 disabled:opacity-50"
         >
-          Upload Brand Logo
+          {uploadingLogo ? "Uploading..." : "Upload Brand Logo"}
         </button>
       </form>
     </div>

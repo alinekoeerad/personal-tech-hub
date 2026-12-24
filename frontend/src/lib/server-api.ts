@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { hexToRgbTriplet, mergeThemeColors } from "@/lib/theme";
 
 export interface ServerPortfolioProfile {
@@ -70,18 +71,20 @@ function getInternalApiBase(): string {
   return raw.replace(/\/$/, "");
 }
 
-export async function fetchServerPortfolio(): Promise<ServerPortfolioPayload | null> {
-  try {
-    const res = await fetch(`${getInternalApiBase()}/api/v1/public/portfolio`, {
-      cache: "no-store",
-      signal: AbortSignal.timeout(1500),
-    });
-    if (!res.ok) return null;
-    return (await res.json()) as ServerPortfolioPayload;
-  } catch {
-    return null;
+export const fetchServerPortfolio = cache(
+  async (): Promise<ServerPortfolioPayload | null> => {
+    try {
+      const res = await fetch(`${getInternalApiBase()}/api/v1/public/portfolio`, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(1500),
+      });
+      if (!res.ok) return null;
+      return (await res.json()) as ServerPortfolioPayload;
+    } catch {
+      return null;
+    }
   }
-}
+);
 
 export function buildSsrThemeCss(
   rawTheme?: Record<string, string> | null

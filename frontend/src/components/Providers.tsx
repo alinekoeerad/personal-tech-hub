@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { MotionConfig } from "motion/react";
 import { ToastProvider } from "@/components/ui/ToastProvider";
 import { getLogoUrl } from "@/components/ui/BrandLogo";
@@ -11,7 +11,18 @@ import {
   readCachedThemeColors,
 } from "@/lib/theme";
 
-const BrandContext = createContext<{ hasLogo: boolean }>({ hasLogo: false });
+export interface SiteMeta {
+  fullName?: string;
+  headline?: string;
+  hasResume?: boolean;
+  socialLinks?: Record<string, string>;
+}
+
+interface BrandContextValue extends SiteMeta {
+  hasLogo: boolean;
+}
+
+const BrandContext = createContext<BrandContextValue>({ hasLogo: false });
 
 export function useBrandContext() {
   return useContext(BrandContext);
@@ -39,12 +50,14 @@ interface ProvidersProps {
   children: React.ReactNode;
   initialThemeColors?: Record<string, string>;
   initialHasLogo?: boolean;
+  initialSiteMeta?: SiteMeta;
 }
 
 export function Providers({
   children,
   initialThemeColors,
   initialHasLogo = false,
+  initialSiteMeta,
 }: ProvidersProps) {
   const [hasLogo, setHasLogo] = useState(initialHasLogo);
 
@@ -103,8 +116,25 @@ export function Providers({
     };
   }, [initialThemeColors]);
 
+  const brandValue = useMemo<BrandContextValue>(
+    () => ({
+      hasLogo,
+      fullName: initialSiteMeta?.fullName,
+      headline: initialSiteMeta?.headline,
+      hasResume: initialSiteMeta?.hasResume,
+      socialLinks: initialSiteMeta?.socialLinks,
+    }),
+    [
+      hasLogo,
+      initialSiteMeta?.fullName,
+      initialSiteMeta?.headline,
+      initialSiteMeta?.hasResume,
+      initialSiteMeta?.socialLinks,
+    ]
+  );
+
   return (
-    <BrandContext.Provider value={{ hasLogo }}>
+    <BrandContext.Provider value={brandValue}>
       <MotionConfig reducedMotion="user">
         <ToastProvider>{children}</ToastProvider>
       </MotionConfig>

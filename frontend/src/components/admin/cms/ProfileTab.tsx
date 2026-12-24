@@ -64,7 +64,9 @@ export function ProfileTab({
   const [saving, setSaving] = useState(false);
   const [avatarBust, setAvatarBust] = useState(() => Date.now());
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [resumeFile, setResumeFile] = useState<File | null>(null);
+  const [uploadingResume, setUploadingResume] = useState(false);
 
   async function saveProfile(e: FormEvent) {
     e.preventDefault();
@@ -98,22 +100,27 @@ export function ProfileTab({
 
   async function uploadAvatar(e: FormEvent) {
     e.preventDefault();
-    if (!avatarFile) return;
-    const form = new FormData();
-    form.append("file", avatarFile);
-    const res = await fetch("/api/v1/admin/content/avatar", {
-      method: "POST",
-      credentials: "include",
-      body: form,
-    });
-    if (!res.ok) {
-      toast.error("Avatar upload failed");
-      return;
+    if (!avatarFile || uploadingAvatar) return;
+    setUploadingAvatar(true);
+    try {
+      const form = new FormData();
+      form.append("file", avatarFile);
+      const res = await fetch("/api/v1/admin/content/avatar", {
+        method: "POST",
+        credentials: "include",
+        body: form,
+      });
+      if (!res.ok) {
+        toast.error("Avatar upload failed");
+        return;
+      }
+      setAvatarFile(null);
+      setHasAvatar(true);
+      setAvatarBust(Date.now());
+      toast.success("Profile photo uploaded.");
+    } finally {
+      setUploadingAvatar(false);
     }
-    setAvatarFile(null);
-    setHasAvatar(true);
-    setAvatarBust(Date.now());
-    toast.success("Profile photo uploaded.");
   }
 
   async function deleteAvatar() {
@@ -128,21 +135,26 @@ export function ProfileTab({
 
   async function uploadResume(e: FormEvent) {
     e.preventDefault();
-    if (!resumeFile) return;
-    const form = new FormData();
-    form.append("file", resumeFile);
-    const res = await fetch("/api/v1/admin/content/resume", {
-      method: "POST",
-      credentials: "include",
-      body: form,
-    });
-    if (!res.ok) {
-      toast.error("Resume upload failed");
-      return;
+    if (!resumeFile || uploadingResume) return;
+    setUploadingResume(true);
+    try {
+      const form = new FormData();
+      form.append("file", resumeFile);
+      const res = await fetch("/api/v1/admin/content/resume", {
+        method: "POST",
+        credentials: "include",
+        body: form,
+      });
+      if (!res.ok) {
+        toast.error("Resume upload failed");
+        return;
+      }
+      setResumeFile(null);
+      setHasResume(true);
+      toast.success("Resume PDF uploaded to S3/Silo.");
+    } finally {
+      setUploadingResume(false);
     }
-    setResumeFile(null);
-    setHasResume(true);
-    toast.success("Resume PDF uploaded to S3/Silo.");
   }
 
   return (
@@ -329,10 +341,10 @@ export function ProfileTab({
           />
           <button
             type="submit"
-            disabled={!avatarFile}
+            disabled={!avatarFile || uploadingAvatar}
             className="btn-press rounded-xl border border-accent/30 bg-accent/15 px-4 py-2 text-xs font-medium text-accent hover:bg-accent/25 disabled:opacity-50"
           >
-            Upload Profile Photo
+            {uploadingAvatar ? "Uploading..." : "Upload Profile Photo"}
           </button>
         </form>
 
@@ -366,10 +378,10 @@ export function ProfileTab({
           />
           <button
             type="submit"
-            disabled={!resumeFile}
+            disabled={!resumeFile || uploadingResume}
             className="btn-press rounded-xl border border-accent/30 bg-accent/15 px-4 py-2 text-xs font-medium text-accent hover:bg-accent/25 disabled:opacity-50"
           >
-            Upload Resume PDF
+            {uploadingResume ? "Uploading..." : "Upload Resume PDF"}
           </button>
         </form>
       </div>

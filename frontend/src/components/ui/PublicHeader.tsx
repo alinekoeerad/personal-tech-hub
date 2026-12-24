@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { FileDown, Menu, Search, X } from "lucide-react";
+import { useBrandContext } from "@/components/Providers";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { PublicCommandPalette } from "@/components/ui/PublicCommandPalette";
 import { ThemeModeToggle } from "@/components/ui/ThemeModeToggle";
@@ -40,10 +41,17 @@ export function PublicHeader({
   const pathname = usePathname();
   const isHome = pathname === "/";
   const managedExternally = fullName !== undefined;
+  const siteMeta = useBrandContext();
 
-  const [fetchedName, setFetchedName] = useState("Ali Nekoee Rad");
-  const [fetchedResume, setFetchedResume] = useState(false);
-  const [fetchedSocial, setFetchedSocial] = useState(true);
+  const [fetchedName, setFetchedName] = useState(siteMeta.fullName || "Ali Nekoee Rad");
+  const [fetchedResume, setFetchedResume] = useState(Boolean(siteMeta.hasResume));
+  const [fetchedSocial, setFetchedSocial] = useState(
+    siteMeta.socialLinks
+      ? Object.values(siteMeta.socialLinks).some(
+          (v) => typeof v === "string" && v.trim() !== ""
+        )
+      : true
+  );
   const [projects, setProjects] = useState<PaletteProject[]>([]);
   const [garagePosts, setGaragePosts] = useState<PaletteGaragePost[]>([]);
   const [paletteOpen, setPaletteOpen] = useState(false);
