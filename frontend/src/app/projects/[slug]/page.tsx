@@ -7,9 +7,9 @@ import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft, ArrowUpRight, Cpu, Globe, KeyRound, Maximize2, X } from "lucide-react";
 import { AccessRequestModal } from "@/components/ui/AccessRequestModal";
 import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
+import { PublicFooter } from "@/components/ui/PublicFooter";
 import { PublicHeader } from "@/components/ui/PublicHeader";
 import { ReadingProgress } from "@/components/ui/ReadingProgress";
-import { SectionBadge } from "@/components/ui/SectionBadge";
 import { extractHeadings, TableOfContents } from "@/components/ui/TableOfContents";
 
 interface MediaItem {
@@ -148,10 +148,9 @@ export default function PublicProjectCaseStudyPage() {
             className="space-y-10"
           >
             <header className="space-y-4 border-b border-white/[0.08] pb-8">
-              <div className="flex items-center gap-3">
-                <SectionBadge turtle="raphael" size="md" alt="Case Study" />
-                <span className="font-mono text-xs text-muted">Engineering Case Study</span>
-              </div>
+              <p className="font-mono text-[11px] uppercase tracking-widest text-accent">
+                Engineering Case Study
+              </p>
 
               <h1 className="text-3xl font-semibold tracking-[-0.025em] text-primary sm:text-4xl">
                 {project.name}
@@ -207,7 +206,7 @@ export default function PublicProjectCaseStudyPage() {
                             caption: m.caption || project.name,
                           })
                         }
-                        className="glass-card card-raphael group relative overflow-hidden rounded-2xl p-2 text-left"
+                        className="glass-card card-interactive group relative overflow-hidden rounded-2xl p-2 text-left"
                       >
                         <div className="relative overflow-hidden rounded-xl">
                           <img
@@ -253,6 +252,8 @@ export default function PublicProjectCaseStudyPage() {
           </motion.article>
         )}
       </main>
+
+      <PublicFooter />
 
       <AnimatePresence>
         {lightbox && (

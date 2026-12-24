@@ -2,7 +2,17 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Cpu, HardDrive, MemoryStick, Server } from "lucide-react";
+import {
+  ArrowRight,
+  Cpu,
+  FileSpreadsheet,
+  FolderKanban,
+  HardDrive,
+  MemoryStick,
+  Palette,
+  PenTool,
+  Server,
+} from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { Sparkline } from "@/components/ui/Sparkline";
 import { StatusPill, stateToVariant } from "@/components/ui/StatusPill";
@@ -93,6 +103,68 @@ export default function AdminDashboardPage() {
           />
         </div>
       </div>
+
+      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Link
+          href="/admin/resume"
+          className="admin-card group flex items-center gap-3 rounded-2xl p-4 transition hover:border-accent/40"
+        >
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent">
+            <FileSpreadsheet className="h-4 w-4" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-primary group-hover:text-accent">
+              Resume Builder
+            </p>
+            <p className="truncate text-xs text-muted">Build &amp; publish PDF</p>
+          </div>
+        </Link>
+
+        <Link
+          href="/admin/content?tab=appearance"
+          className="admin-card group flex items-center gap-3 rounded-2xl p-4 transition hover:border-accent/40"
+        >
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent">
+            <Palette className="h-4 w-4" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-primary group-hover:text-accent">
+              Theme &amp; Palette
+            </p>
+            <p className="truncate text-xs text-muted">Colors &amp; brand logo</p>
+          </div>
+        </Link>
+
+        <Link
+          href="/admin/content?tab=garage"
+          className="admin-card group flex items-center gap-3 rounded-2xl p-4 transition hover:border-accent/40"
+        >
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent">
+            <PenTool className="h-4 w-4" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-primary group-hover:text-accent">
+              Garage Posts
+            </p>
+            <p className="truncate text-xs text-muted">Write &amp; publish notes</p>
+          </div>
+        </Link>
+
+        <Link
+          href="/admin/content?tab=media"
+          className="admin-card group flex items-center gap-3 rounded-2xl p-4 transition hover:border-accent/40"
+        >
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent">
+            <FolderKanban className="h-4 w-4" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-primary group-hover:text-accent">
+              Project Showcase
+            </p>
+            <p className="truncate text-xs text-muted">Case studies &amp; media</p>
+          </div>
+        </Link>
+      </section>
 
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="admin-card rounded-2xl p-5">

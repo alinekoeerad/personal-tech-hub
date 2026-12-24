@@ -23,13 +23,38 @@ export const metadata: Metadata = {
   description: "Modular self-hosted engineering hub and portfolio.",
 };
 
+const colorModeInitScript = `
+(function(){
+  try {
+    var m = localStorage.getItem('pth_color_mode');
+    var root = document.documentElement;
+    if (m === 'light') {
+      root.classList.remove('dark');
+      root.classList.add('light');
+      root.style.colorScheme = 'light';
+    } else {
+      root.classList.remove('light');
+      root.classList.add('dark');
+      root.style.colorScheme = 'dark';
+    }
+  } catch (e) {}
+})();
+`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`dark ${inter.variable} ${jetbrainsMono.variable} ${vazirmatn.variable}`}>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`dark ${inter.variable} ${jetbrainsMono.variable} ${vazirmatn.variable}`}
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: colorModeInitScript }} />
+      </head>
       <body className="min-h-screen bg-canvas font-sans text-primary">
         <Providers>{children}</Providers>
       </body>

@@ -17,9 +17,9 @@ import {
   X,
 } from "lucide-react";
 import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
+import { PublicFooter } from "@/components/ui/PublicFooter";
 import { PublicHeader } from "@/components/ui/PublicHeader";
 import { ReadingProgress } from "@/components/ui/ReadingProgress";
-import { SectionBadge } from "@/components/ui/SectionBadge";
 import { extractHeadings, TableOfContents } from "@/components/ui/TableOfContents";
 
 interface GarageMedia {
@@ -164,7 +164,9 @@ export default function GaragePostPage() {
           >
             <header className="space-y-4 border-b border-white/[0.08] pb-8">
               <div className="flex flex-wrap items-center gap-3 font-mono text-xs text-muted">
-                <SectionBadge turtle="donatello" size="md" alt="The Garage" />
+                <span className="text-[11px] uppercase tracking-widest text-accent">
+                  The Garage
+                </span>
                 {post.is_pinned && (
                   <span className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-accent/15 px-2.5 py-0.5 text-accent">
                     <Pin className="h-3 w-3" /> Pinned
@@ -316,7 +318,7 @@ export default function GaragePostPage() {
                               caption: m.caption || post.title,
                             })
                           }
-                          className="glass-card card-donatello group relative overflow-hidden rounded-2xl p-2 text-left"
+                          className="glass-card card-interactive group relative overflow-hidden rounded-2xl p-2 text-left"
                         >
                           <div className="relative overflow-hidden rounded-xl">
                             <img
@@ -343,6 +345,8 @@ export default function GaragePostPage() {
           </motion.article>
         )}
       </main>
+
+      <PublicFooter />
 
       <AnimatePresence>
         {lightbox && (

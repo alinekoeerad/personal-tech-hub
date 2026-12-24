@@ -41,7 +41,7 @@ export function BrandLogo({ className = "h-8 w-8" }: BrandLogoProps) {
     <img
       src={src}
       alt="Personal Tech Hub Logo"
-      className={`${className} rounded-lg object-contain`}
+      className={`${className} rounded-lg bg-white p-0.5 object-contain ring-1 ring-black/10`}
     />
   );
 }

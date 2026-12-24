@@ -3,12 +3,20 @@
 import { useEffect } from "react";
 import { MotionConfig } from "motion/react";
 import { ToastProvider } from "@/components/ui/ToastProvider";
-import { applyThemeColors, readCachedThemeColors } from "@/lib/theme";
+import {
+  applyColorMode,
+  applyThemeColors,
+  getStoredColorMode,
+  readCachedThemeColors,
+} from "@/lib/theme";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   useEffect(() => {
+    const mode = getStoredColorMode();
+    applyColorMode(mode, false);
+
     const cached = readCachedThemeColors();
-    if (cached) applyThemeColors(cached, false);
+    if (cached) applyThemeColors(cached, false, mode);
 
     const loadTheme = () => {
       fetch("/api/v1/public/theme")

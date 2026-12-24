@@ -54,6 +54,9 @@ export function FooterAiTexture() {
       if (width === 0 || height === 0) return;
       ctx.clearRect(0, 0, width, height);
       const [r, g, b] = readAccentRgb();
+      const isLight = document.documentElement.classList.contains("light");
+      const neutralRgb = isLight ? "15, 23, 42" : "255, 255, 255";
+      const nodeNeutral = isLight ? "rgba(15, 23, 42, 0.28)" : "rgba(250, 250, 250, 0.35)";
 
       if (!reducedMotion) {
         for (const n of nodes) {
@@ -79,7 +82,7 @@ export function FooterAiTexture() {
             ctx.strokeStyle =
               a.accent || c.accent
                 ? `rgba(${r}, ${g}, ${b}, ${alpha * 1.45})`
-                : `rgba(255, 255, 255, ${alpha * 0.55})`;
+                : `rgba(${neutralRgb}, ${alpha * 0.5})`;
             ctx.lineWidth = 1;
             ctx.beginPath();
             ctx.moveTo(a.x, a.y);
@@ -90,7 +93,7 @@ export function FooterAiTexture() {
 
         ctx.fillStyle = a.accent
           ? `rgba(${r}, ${g}, ${b}, 0.65)`
-          : "rgba(250, 250, 250, 0.35)";
+          : nodeNeutral;
         ctx.beginPath();
         ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
         ctx.fill();

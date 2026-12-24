@@ -185,6 +185,8 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/v1/admin/content/logo", authHandler.RequireAdmin(portfolioHandler.HandleUploadLogo))
 	s.mux.HandleFunc("DELETE /api/v1/admin/content/logo", authHandler.RequireAdmin(portfolioHandler.HandleDeleteLogo))
 	s.mux.HandleFunc("POST /api/v1/admin/content/resume", authHandler.RequireAdmin(portfolioHandler.HandleUploadResume))
+	s.mux.HandleFunc("GET /api/v1/admin/content/resume-draft", authHandler.RequireAdmin(portfolioHandler.HandleAdminGetResumeDraft))
+	s.mux.HandleFunc("PUT /api/v1/admin/content/resume-draft", authHandler.RequireAdmin(portfolioHandler.HandleAdminUpdateResumeDraft))
 	s.mux.HandleFunc("POST /api/v1/admin/content/entries", authHandler.RequireAdmin(portfolioHandler.HandleCreateEntry))
 	s.mux.HandleFunc("PUT /api/v1/admin/content/entries/{id}", authHandler.RequireAdmin(portfolioHandler.HandleUpdateEntry))
 	s.mux.HandleFunc("DELETE /api/v1/admin/content/entries/{id}", authHandler.RequireAdmin(portfolioHandler.HandleDeleteEntry))

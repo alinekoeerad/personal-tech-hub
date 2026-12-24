@@ -7,12 +7,15 @@ import { AnimatePresence, motion } from "motion/react";
 import {
   Activity,
   Command,
+  ExternalLink,
+  FileSpreadsheet,
   FileText,
   FolderOpen,
   Inbox,
   LayoutDashboard,
   LogOut,
   Menu,
+  Palette,
   ScrollText,
   Server,
   Settings,
@@ -48,9 +51,16 @@ const navGroups: { group: string; items: NavItem[] }[] = [
     ],
   },
   {
-    group: "System",
+    group: "Portfolio & Content",
     items: [
       { label: "Content CMS", href: "/admin/content", icon: FileText },
+      { label: "Appearance & Theme", href: "/admin/content?tab=appearance", icon: Palette },
+      { label: "Resume Builder", href: "/admin/resume", icon: FileSpreadsheet },
+    ],
+  },
+  {
+    group: "System",
+    items: [
       { label: "Audit Logs", href: "/admin/audit", icon: ScrollText },
       { label: "Settings", href: "/admin/settings", icon: Settings },
     ],
@@ -66,6 +76,7 @@ function getPageTitle(pathname: string): string {
   if (pathname.startsWith("/admin/requests")) return "Access Requests";
   if (pathname.startsWith("/admin/users")) return "Users & Recruiter Passes";
   if (pathname.startsWith("/admin/content")) return "Portfolio Content CMS";
+  if (pathname.startsWith("/admin/resume")) return "Resume Builder";
   if (pathname.startsWith("/admin/audit")) return "Security Audit Logs";
   if (pathname.startsWith("/admin/settings")) return "System Settings";
   return "Admin";
@@ -125,8 +136,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   const pageTitle = useMemo(() => getPageTitle(pathname), [pathname]);
 
-  const isActive = (item: NavItem) =>
-    item.matchExact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`);
+  const isActive = (item: NavItem) => {
+    if (item.href.includes("?")) return false;
+    return item.matchExact
+      ? pathname === item.href
+      : pathname === item.href || pathname.startsWith(`${item.href}/`);
+  };
 
   const sidebarContent = (
     <div className="flex h-full flex-col justify-between p-4">
@@ -163,7 +178,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                     <Link
                       key={item.href}
                       href={item.href}
-                      className={`relative flex items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium transition ${
+                      className={`relative flex items-center gap-3 rounded-xl px-3 py-2 text-[13px] font-medium transition ${
                         active ? "text-primary" : "text-muted hover:text-primary"
                       }`}
                     >
@@ -256,17 +271,29 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setPaletteOpen(true)}
-            className="btn-press inline-flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-1.5 text-xs text-muted hover:border-white/20 hover:text-primary"
-          >
-            <Command className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Quick Jump</span>
-            <kbd className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[10px]">
-              Ctrl K
-            </kbd>
-          </button>
+          <div className="flex items-center gap-2">
+            <a
+              href="/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-press inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-1.5 text-xs font-medium text-muted hover:border-accent/40 hover:text-primary"
+            >
+              <ExternalLink className="h-3.5 w-3.5 text-accent" />
+              <span className="hidden sm:inline">View Live Site</span>
+            </a>
+
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              className="btn-press inline-flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-1.5 text-xs text-muted hover:border-white/20 hover:text-primary"
+            >
+              <Command className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Quick Jump</span>
+              <kbd className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[10px]">
+                Ctrl K
+              </kbd>
+            </button>
+          </div>
         </header>
 
         <main className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6 lg:p-8">{children}</main>

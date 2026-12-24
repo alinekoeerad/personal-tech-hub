@@ -4,8 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, Cpu, Globe, KeyRound, Search } from "lucide-react";
 import { AccessRequestModal } from "@/components/ui/AccessRequestModal";
+import { PublicFooter } from "@/components/ui/PublicFooter";
 import { PublicHeader } from "@/components/ui/PublicHeader";
-import { SectionBadge } from "@/components/ui/SectionBadge";
 
 interface MediaItem {
   id: string;
@@ -87,14 +87,16 @@ export default function ProjectsArchivePage() {
           </Link>
         </div>
         <div className="space-y-3 border-b border-white/[0.08] pb-6">
-          <div className="flex items-center gap-3.5">
-            <SectionBadge turtle="raphael" size="lg" alt="All Projects" />
-            <div>
-              <h1 className="text-3xl font-semibold tracking-tight text-primary">All Projects</h1>
-              <p className="text-sm text-muted">
-                Full archive of engineering systems, commercial builds, and case studies.
-              </p>
-            </div>
+          <div>
+            <p className="font-mono text-[11px] uppercase tracking-widest text-accent">
+              01 / Archive
+            </p>
+            <h1 className="mt-1 text-3xl font-semibold tracking-tight text-primary">
+              All Projects
+            </h1>
+            <p className="mt-1 text-sm text-muted">
+              Full archive of engineering systems, commercial builds, and case studies.
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 pt-3">
@@ -157,7 +159,7 @@ export default function ProjectsArchivePage() {
               return (
                 <article
                   key={project.id}
-                  className="glass-card group flex flex-col justify-between rounded-2xl p-6"
+                  className="glass-card card-interactive group flex flex-col justify-between rounded-2xl p-6"
                 >
                   <div>
                     <div className="mb-4 flex items-center justify-between">
@@ -259,6 +261,8 @@ export default function ProjectsArchivePage() {
           </div>
         )}
       </main>
+
+      <PublicFooter />
 
       <AccessRequestModal
         project={requestProject}

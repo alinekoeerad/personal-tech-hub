@@ -682,6 +682,59 @@ func (h *Handler) HandleUploadResume(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "uploaded"})
 }
 
+// HandleAdminGetResumeDraft returns the saved JSON resume draft from portfolio_profile.
+func (h *Handler) HandleAdminGetResumeDraft(w http.ResponseWriter, r *http.Request) {
+	var raw []byte
+	if err := h.pool.QueryRow(r.Context(), `SELECT resume_data FROM portfolio_profile LIMIT 1`).Scan(&raw); err != nil {
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"resume_data": json.RawMessage(`{}`)})
+		return
+	}
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || !json.Valid(raw) {
+		trimmed = "{}"
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"resume_data": json.RawMessage(trimmed)})
+}
+
+type updateResumeDraftRequest struct {
+	ResumeData json.RawMessage `json:"resume_data"`
+}
+
+// HandleAdminUpdateResumeDraft persists the structured JSON resume draft in portfolio_profile.
+func (h *Handler) HandleAdminUpdateResumeDraft(w http.ResponseWriter, r *http.Request) {
+	actor, _ := auth.CurrentUser(r.Context())
+	r.Body = http.MaxBytesReader(w, r.Body, 512<<10)
+	var req updateResumeDraftRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if len(req.ResumeData) == 0 || !json.Valid(req.ResumeData) {
+		httpx.WriteError(w, http.StatusBadRequest, "resume_data must be valid JSON")
+		return
+	}
+
+	if _, err := h.pool.Exec(r.Context(), `
+		UPDATE portfolio_profile
+		SET resume_data = $1, updated_at = NOW()
+	`, []byte(req.ResumeData)); err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "failed to save resume draft")
+		return
+	}
+
+	audit.Record(r.Context(), h.pool, h.logger, audit.Entry{
+		ActorUserID: &actor.ID,
+		ActorType:   "admin",
+		Action:      "PORTFOLIO_RESUME_DRAFT_UPDATED",
+		IPAddress:   httpx.ClientIP(r),
+	})
+
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"status":      "updated",
+		"resume_data": req.ResumeData,
+	})
+}
+
 // HandleCreateEntry adds an experience, education, skill, or achievement entry.
 func (h *Handler) HandleCreateEntry(w http.ResponseWriter, r *http.Request) {
 	var req Entry

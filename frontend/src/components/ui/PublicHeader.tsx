@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { FileDown, Menu, Search, X } from "lucide-react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { PublicCommandPalette } from "@/components/ui/PublicCommandPalette";
+import { ThemeModeToggle } from "@/components/ui/ThemeModeToggle";
 
 interface PublicHeaderProps {
   fullName?: string;
@@ -174,6 +175,8 @@ export function PublicHeader({
               <kbd className="text-[10px] text-muted/80">Ctrl K</kbd>
             </button>
 
+            <ThemeModeToggle compact />
+
             {showResume && (
               <a
                 href="/api/v1/public/resume"
@@ -188,6 +191,8 @@ export function PublicHeader({
           </nav>
 
           <div className="flex shrink-0 items-center gap-2 md:hidden">
+            <ThemeModeToggle compact />
+
             <button
               type="button"
               onClick={handleOpenSearch}
