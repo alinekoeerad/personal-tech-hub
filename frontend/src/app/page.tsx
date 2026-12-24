@@ -11,6 +11,7 @@ import {
   Code2,
   Cpu,
   Eye,
+  FileDown,
   Globe,
   GraduationCap,
   KeyRound,
@@ -29,7 +30,6 @@ import { HeroTerminal } from "@/components/ui/HeroTerminal";
 import { PublicCommandPalette } from "@/components/ui/PublicCommandPalette";
 import { PublicFooter } from "@/components/ui/PublicFooter";
 import { PublicHeader } from "@/components/ui/PublicHeader";
-import { ResumeDownloadButton } from "@/components/ui/ResumeDownloadButton";
 import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
 
 interface Profile {
@@ -40,7 +40,6 @@ interface Profile {
   bio_direction?: "ltr" | "rtl";
   has_avatar?: boolean;
   has_resume: boolean;
-  has_resume_fa?: boolean;
   social_links: Record<string, string>;
 }
 
@@ -360,7 +359,6 @@ export default function PortfolioHomePage() {
       <PublicHeader
         fullName={profile.full_name}
         hasResume={profile.has_resume}
-        hasResumeFa={profile.has_resume_fa}
         hasSocialLinks={socialItems.length > 0}
         activeSection={activeSection}
         onOpenPalette={() => setPaletteOpen(true)}
@@ -425,11 +423,17 @@ export default function PortfolioHomePage() {
                   <ArrowUpRight className="h-4 w-4" />
                 </a>
 
-                <ResumeDownloadButton
-                  hasResumeEn={profile.has_resume}
-                  hasResumeFa={profile.has_resume_fa}
-                  variant="hero"
-                />
+                {profile.has_resume && (
+                  <a
+                    href="/api/v1/public/resume"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn-press inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.05] px-4 py-2.5 text-sm font-medium text-primary hover:bg-white/[0.1]"
+                  >
+                    <FileDown className="h-4 w-4 text-accent" />
+                    <span>Resume PDF</span>
+                  </a>
+                )}
 
                 <a
                   href="#contact"
@@ -1123,7 +1127,6 @@ export default function PortfolioHomePage() {
         fullName={profile.full_name}
         headline={profile.headline}
         hasResume={profile.has_resume}
-        hasResumeFa={profile.has_resume_fa}
         socialLinks={profile.social_links}
         onOpenPalette={() => setPaletteOpen(true)}
       />
@@ -1179,7 +1182,7 @@ export default function PortfolioHomePage() {
         onClose={() => setPaletteOpen(false)}
         projects={projects}
         garagePosts={garagePosts}
-        hasResume={profile.has_resume || Boolean(profile.has_resume_fa)}
+        hasResume={profile.has_resume}
       />
     </div>
   );

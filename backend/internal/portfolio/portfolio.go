@@ -33,7 +33,6 @@ type Profile struct {
 	HasAvatar    bool              `json:"has_avatar"`
 	HasLogo      bool              `json:"has_logo"`
 	HasResume    bool              `json:"has_resume"`
-	HasResumeFA  bool              `json:"has_resume_fa"`
 	SocialLinks  map[string]string `json:"social_links"`
 	ThemeColors  map[string]string `json:"theme_colors"`
 }
@@ -146,14 +145,14 @@ func sanitizeThemeColors(in map[string]string) map[string]string {
 // HandlePublicPortfolio returns public profile, entries, and showcase projects (Stealth Showcase).
 func (h *Handler) HandlePublicPortfolio(w http.ResponseWriter, r *http.Request) {
 	var prof Profile
-	var avatarKey, logoKey, resumeKey, resumeFAKey string
+	var avatarKey, logoKey, resumeKey string
 	var socialRaw, themeRaw []byte
 
 	err := h.pool.QueryRow(r.Context(), `
-		SELECT full_name, headline, hero_title, bio_markdown, bio_direction, avatar_s3_key, logo_s3_key, resume_pdf_s3_key, resume_fa_pdf_s3_key, social_links, theme_colors
+		SELECT full_name, headline, hero_title, bio_markdown, bio_direction, avatar_s3_key, logo_s3_key, resume_pdf_s3_key, social_links, theme_colors
 		FROM portfolio_profile
 		LIMIT 1
-	`).Scan(&prof.FullName, &prof.Headline, &prof.HeroTitle, &prof.BioMarkdown, &prof.BioDirection, &avatarKey, &logoKey, &resumeKey, &resumeFAKey, &socialRaw, &themeRaw)
+	`).Scan(&prof.FullName, &prof.Headline, &prof.HeroTitle, &prof.BioMarkdown, &prof.BioDirection, &avatarKey, &logoKey, &resumeKey, &socialRaw, &themeRaw)
 	if err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, "failed to load portfolio profile")
 		return
@@ -162,7 +161,6 @@ func (h *Handler) HandlePublicPortfolio(w http.ResponseWriter, r *http.Request) 
 	prof.HasAvatar = avatarKey != ""
 	prof.HasLogo = logoKey != ""
 	prof.HasResume = resumeKey != ""
-	prof.HasResumeFA = resumeFAKey != ""
 	_ = json.Unmarshal(socialRaw, &prof.SocialLinks)
 	if prof.SocialLinks == nil {
 		prof.SocialLinks = map[string]string{}
@@ -276,22 +274,14 @@ func (h *Handler) HandlePublicPortfolio(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
-// HandlePublicResume streams the uploaded Resume PDF from S3/Silo (?lang=en|fa).
+// HandlePublicResume streams the uploaded Resume PDF from S3/Silo.
 func (h *Handler) HandlePublicResume(w http.ResponseWriter, r *http.Request) {
 	if h.storage == nil {
 		httpx.WriteError(w, http.StatusServiceUnavailable, "object storage unavailable")
 		return
 	}
-	lang := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("lang")))
-	query := `SELECT resume_pdf_s3_key FROM portfolio_profile LIMIT 1`
-	filename := "resume-en.pdf"
-	if lang == "fa" {
-		query = `SELECT resume_fa_pdf_s3_key FROM portfolio_profile LIMIT 1`
-		filename = "resume-fa.pdf"
-	}
-
 	var key string
-	if err := h.pool.QueryRow(r.Context(), query).Scan(&key); err != nil || key == "" {
+	if err := h.pool.QueryRow(r.Context(), `SELECT resume_pdf_s3_key FROM portfolio_profile LIMIT 1`).Scan(&key); err != nil || key == "" {
 		httpx.WriteError(w, http.StatusNotFound, "resume not uploaded yet")
 		return
 	}
@@ -303,7 +293,7 @@ func (h *Handler) HandlePublicResume(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = obj.Close() }()
 
 	w.Header().Set("Content-Type", "application/pdf")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s"`, filename))
+	w.Header().Set("Content-Disposition", `inline; filename="resume.pdf"`)
 	_, _ = io.Copy(w, obj)
 }
 
@@ -671,20 +661,13 @@ func (h *Handler) HandleUploadResume(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = file.Close() }()
 
-	lang := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("lang")))
-	isFa := lang == "fa"
-	s3Key := fmt.Sprintf("portfolio/resume-en-%d.pdf", time.Now().UTC().Unix())
-	updateSQL := `UPDATE portfolio_profile SET resume_pdf_s3_key = $1, updated_at = NOW()`
-	if isFa {
-		s3Key = fmt.Sprintf("portfolio/resume-fa-%d.pdf", time.Now().UTC().Unix())
-		updateSQL = `UPDATE portfolio_profile SET resume_fa_pdf_s3_key = $1, updated_at = NOW()`
-	}
+	s3Key := fmt.Sprintf("portfolio/resume-%d.pdf", time.Now().UTC().Unix())
 	if err := h.storage.PutObject(r.Context(), s3Key, file, header.Size, "application/pdf"); err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, "failed to upload resume")
 		return
 	}
 
-	if _, err := h.pool.Exec(r.Context(), updateSQL, s3Key); err != nil {
+	if _, err := h.pool.Exec(r.Context(), `UPDATE portfolio_profile SET resume_pdf_s3_key = $1, updated_at = NOW()`, s3Key); err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, "failed to save resume key")
 		return
 	}
@@ -694,13 +677,9 @@ func (h *Handler) HandleUploadResume(w http.ResponseWriter, r *http.Request) {
 		ActorType:   "admin",
 		Action:      "PORTFOLIO_RESUME_UPLOADED",
 		IPAddress:   httpx.ClientIP(r),
-		Metadata:    map[string]any{"lang": map[bool]string{true: "fa", false: "en"}[isFa]},
 	})
 
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{
-		"status": "uploaded",
-		"lang":   map[bool]string{true: "fa", false: "en"}[isFa],
-	})
+	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "uploaded"})
 }
 
 // HandleAdminGetResumeDraft returns the saved JSON resume draft from portfolio_profile.

@@ -3,16 +3,14 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, Search, X } from "lucide-react";
+import { FileDown, Menu, Search, X } from "lucide-react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { PublicCommandPalette } from "@/components/ui/PublicCommandPalette";
-import { ResumeDownloadButton } from "@/components/ui/ResumeDownloadButton";
 import { ThemeModeToggle } from "@/components/ui/ThemeModeToggle";
 
 interface PublicHeaderProps {
   fullName?: string;
   hasResume?: boolean;
-  hasResumeFa?: boolean;
   hasSocialLinks?: boolean;
   activeSection?: string;
   onOpenPalette?: () => void;
@@ -34,7 +32,6 @@ interface PaletteGaragePost {
 export function PublicHeader({
   fullName,
   hasResume,
-  hasResumeFa,
   hasSocialLinks,
   activeSection = "",
   onOpenPalette,
@@ -45,7 +42,6 @@ export function PublicHeader({
 
   const [fetchedName, setFetchedName] = useState("Ali Nekoee Rad");
   const [fetchedResume, setFetchedResume] = useState(false);
-  const [fetchedResumeFa, setFetchedResumeFa] = useState(false);
   const [fetchedSocial, setFetchedSocial] = useState(true);
   const [projects, setProjects] = useState<PaletteProject[]>([]);
   const [garagePosts, setGaragePosts] = useState<PaletteGaragePost[]>([]);
@@ -73,7 +69,6 @@ export function PublicHeader({
         if (!data) return;
         if (data.profile?.full_name) setFetchedName(data.profile.full_name);
         setFetchedResume(Boolean(data.profile?.has_resume));
-        setFetchedResumeFa(Boolean(data.profile?.has_resume_fa));
         const socials = data.profile?.social_links || {};
         setFetchedSocial(Object.values(socials).some((v) => typeof v === "string" && v.trim() !== ""));
         if (data.projects) setProjects(data.projects);
@@ -96,7 +91,6 @@ export function PublicHeader({
 
   const displayName = fullName ?? fetchedName;
   const showResume = hasResume ?? fetchedResume;
-  const showResumeFa = hasResumeFa ?? fetchedResumeFa;
   const showContact = hasSocialLinks ?? fetchedSocial;
 
   const isProjectsActive = isHome
@@ -183,11 +177,17 @@ export function PublicHeader({
 
             <ThemeModeToggle compact />
 
-            <ResumeDownloadButton
-              hasResumeEn={showResume}
-              hasResumeFa={showResumeFa}
-              variant="header"
-            />
+            {showResume && (
+              <a
+                href="/api/v1/public/resume"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-press inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3.5 py-1.5 text-xs font-medium text-primary hover:bg-white/[0.1]"
+              >
+                <FileDown className="h-3.5 w-3.5 text-accent" />
+                <span>Resume PDF</span>
+              </a>
+            )}
           </nav>
 
           <div className="flex shrink-0 items-center gap-2 md:hidden">
@@ -279,12 +279,18 @@ export function PublicHeader({
               </Link>
             )}
 
-            <ResumeDownloadButton
-              hasResumeEn={showResume}
-              hasResumeFa={showResumeFa}
-              variant="mobile"
-              onSelect={() => setMobileOpen(false)}
-            />
+            {showResume && (
+              <a
+                href="/api/v1/public/resume"
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setMobileOpen(false)}
+                className="btn-press mt-2 flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.06] px-4 py-2.5 text-sm font-medium text-primary hover:bg-white/[0.1]"
+              >
+                <FileDown className="h-4 w-4 text-accent" />
+                <span>Resume PDF</span>
+              </a>
+            )}
           </nav>
         </>
       )}
@@ -296,7 +302,7 @@ export function PublicHeader({
           onClose={() => setPaletteOpen(false)}
           projects={projects}
           garagePosts={garagePosts}
-          hasResume={showResume || showResumeFa}
+          hasResume={showResume}
         />
       )}
     </>
