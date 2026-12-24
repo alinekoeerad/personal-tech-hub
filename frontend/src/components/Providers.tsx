@@ -12,15 +12,15 @@ import {
 
 function setDocumentFavicon(href: string) {
   if (typeof document === "undefined") return;
+  const existing = document.querySelectorAll('link[rel*="icon"]');
+  existing.forEach((el) => el.parentNode?.removeChild(el));
+
   const rels = ["icon", "shortcut icon", "apple-touch-icon"];
   for (const rel of rels) {
-    let link = document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`);
-    if (!link) {
-      link = document.createElement("link");
-      link.rel = rel;
-      document.head.appendChild(link);
-    }
+    const link = document.createElement("link");
+    link.rel = rel;
     link.href = href;
+    document.head.appendChild(link);
   }
 }
 
@@ -43,10 +43,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
         .catch(() => {});
     };
 
-    let logoVersion = 0;
-    const syncFavicon = () => {
-      const candidate =
-        logoVersion > 0 ? `/api/v1/public/logo?v=${logoVersion}` : "/api/v1/public/logo";
+    const syncFavicon = (bust = false) => {
+      const candidate = bust
+        ? `/api/v1/public/logo?v=${Date.now()}`
+        : "/api/v1/public/logo";
       const probe = new window.Image();
       probe.onload = () => setDocumentFavicon(candidate);
       probe.onerror = () => setDocumentFavicon("/logo.png");
@@ -54,8 +54,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     };
 
     const onLogoUpdated = () => {
-      logoVersion += 1;
-      syncFavicon();
+      syncFavicon(true);
     };
 
     loadTheme();

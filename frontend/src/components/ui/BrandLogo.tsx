@@ -7,7 +7,7 @@ interface BrandLogoProps {
 }
 
 export function BrandLogo({ className = "h-8 w-8" }: BrandLogoProps) {
-  const [src, setSrc] = useState("/logo.webp");
+  const [src, setSrc] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
@@ -20,7 +20,7 @@ export function BrandLogo({ className = "h-8 w-8" }: BrandLogoProps) {
       if (active) setSrc(candidate);
     };
     probe.onerror = () => {
-      if (active) setSrc("/logo.webp");
+      if (active) setSrc(null);
     };
     probe.src = candidate;
 
@@ -36,6 +36,15 @@ export function BrandLogo({ className = "h-8 w-8" }: BrandLogoProps) {
     window.addEventListener("pth-logo-updated", onLogoUpdated);
     return () => window.removeEventListener("pth-logo-updated", onLogoUpdated);
   }, []);
+
+  if (!src) {
+    return (
+      <span
+        aria-hidden="true"
+        className={`${className} inline-block rounded-lg border border-border/60 bg-surface/60`}
+      />
+    );
+  }
 
   return (
     <img
