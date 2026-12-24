@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { MotionConfig } from "motion/react";
 import { ToastProvider } from "@/components/ui/ToastProvider";
+import { getLogoUrl } from "@/components/ui/BrandLogo";
 import {
   applyColorMode,
   applyThemeColors,
@@ -12,15 +13,19 @@ import {
 
 function setDocumentFavicon(href: string) {
   if (typeof document === "undefined") return;
-  const existing = document.querySelectorAll('link[rel*="icon"]');
-  existing.forEach((el) => el.parentNode?.removeChild(el));
-
-  const rels = ["icon", "shortcut icon", "apple-touch-icon"];
-  for (const rel of rels) {
-    const link = document.createElement("link");
-    link.rel = rel;
+  const targets: { id: string; rel: string }[] = [
+    { id: "pth-favicon", rel: "icon" },
+    { id: "pth-apple-icon", rel: "apple-touch-icon" },
+  ];
+  for (const t of targets) {
+    let link = document.getElementById(t.id) as HTMLLinkElement | null;
+    if (!link) {
+      link = document.createElement("link");
+      link.id = t.id;
+      link.rel = t.rel;
+      document.head.appendChild(link);
+    }
     link.href = href;
-    document.head.appendChild(link);
   }
 }
 
@@ -44,9 +49,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     };
 
     const syncFavicon = (bust = false) => {
-      const candidate = bust
-        ? `/api/v1/public/logo?v=${Date.now()}`
-        : "/api/v1/public/logo";
+      const candidate = getLogoUrl(bust);
       const probe = new window.Image();
       probe.onload = () => setDocumentFavicon(candidate);
       probe.onerror = () => setDocumentFavicon("/logo.png");
@@ -58,7 +61,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     };
 
     loadTheme();
-    syncFavicon();
+    syncFavicon(false);
     window.addEventListener("pth-theme-updated", loadTheme);
     window.addEventListener("pth-logo-updated", onLogoUpdated);
     return () => {

@@ -1,5 +1,3 @@
-import { jsPDF } from "jspdf";
-
 export type ResumeTemplate = "executive" | "modern" | "classic";
 
 export interface ResumeExperienceItem {
@@ -92,6 +90,21 @@ function hexToRgb(hex: string): [number, number, number] {
   if (!m) return [37, 99, 235];
   const n = parseInt(m[1], 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+export function stripMarkdown(md: string): string {
+  if (!md) return "";
+  return md
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/(\*\*|__)(.*?)\1/g, "$2")
+    .replace(/(\*|_)(.*?)\1/g, "$2")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/^\s*[-*+]\s+/gm, "")
+    .replace(/\n{2,}/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 export function mergeResumeData(raw: Partial<ResumeData> | null | undefined): ResumeData {
@@ -256,6 +269,7 @@ function buildContactItems(header: ResumeData["header"]): { label: string; value
 }
 
 export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
+  const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "pt", format: "a4", orientation: "portrait" });
   const pageW = doc.internal.pageSize.getWidth(); // 595.28pt
   const pageH = doc.internal.pageSize.getHeight(); // 841.89pt
@@ -288,7 +302,22 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
     drawSidebarBg();
 
     // --- LEFT SIDEBAR ---
+    let sidePage = 1;
     let sy = 34;
+
+    const ensureSideSpace = (needed: number) => {
+      if (sy + needed > pageH - 36) {
+        sidePage += 1;
+        if (sidePage > doc.getNumberOfPages()) {
+          doc.addPage();
+          drawSidebarBg();
+        } else {
+          doc.setPage(sidePage);
+        }
+        sy = 34;
+      }
+    };
+
     if (hasPhoto && data.header.photoDataUrl) {
       const png = await createClippedPhotoPng(data.header.photoDataUrl, "circle");
       if (png) {
@@ -303,7 +332,7 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
     }
 
     const drawSideHeading = (title: string) => {
-      if (sy > pageH - 60) return;
+      ensureSideSpace(30);
       doc.setFont("helvetica", "bold");
       doc.setFontSize(8.5);
       doc.setTextColor(ar, ag, ab);
@@ -319,7 +348,7 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
     if (contactItems.length > 0) {
       drawSideHeading("Contact");
       for (const item of contactItems) {
-        if (sy > pageH - 36) break;
+        ensureSideSpace(24);
         doc.setFont("helvetica", "bold");
         doc.setFontSize(7.2);
         doc.setTextColor(mutedInk[0], mutedInk[1], mutedInk[2]);
@@ -330,6 +359,7 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
         doc.setFontSize(8.3);
         const valLines: string[] = doc.splitTextToSize(item.value, sideContentW);
         for (let i = 0; i < valLines.length; i++) {
+          ensureSideSpace(11);
           if (item.url && i === 0) {
             doc.setTextColor(ar, ag, ab);
             doc.textWithLink(valLines[i], sidePad, sy, { url: item.url });
@@ -347,13 +377,14 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
     if (data.skills.length > 0) {
       drawSideHeading("Skills");
       for (const sk of data.skills) {
-        if (sy > pageH - 36) break;
+        ensureSideSpace(22);
         if (sk.category) {
           doc.setFont("helvetica", "bold");
           doc.setFontSize(8.5);
           doc.setTextColor(darkInk[0], darkInk[1], darkInk[2]);
           const catLines: string[] = doc.splitTextToSize(sk.category, sideContentW);
           for (const line of catLines) {
+            ensureSideSpace(11);
             doc.text(line, sidePad, sy);
             sy += 10.5;
           }
@@ -364,7 +395,7 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
           doc.setTextColor(bodyInk[0], bodyInk[1], bodyInk[2]);
           const itemLines: string[] = doc.splitTextToSize(sk.items, sideContentW);
           for (const line of itemLines) {
-            if (sy > pageH - 28) break;
+            ensureSideSpace(11);
             doc.text(line, sidePad, sy);
             sy += 10.2;
           }
@@ -374,15 +405,16 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
       sy += 6;
     }
 
-    if (data.education.length > 0 && sy < pageH - 60) {
+    if (data.education.length > 0) {
       drawSideHeading("Education");
       for (const ed of data.education) {
-        if (sy > pageH - 36) break;
+        ensureSideSpace(28);
         doc.setFont("helvetica", "bold");
         doc.setFontSize(8.5);
         doc.setTextColor(darkInk[0], darkInk[1], darkInk[2]);
         const degLines: string[] = doc.splitTextToSize(ed.degree || "Degree", sideContentW);
         for (const line of degLines) {
+          ensureSideSpace(11);
           doc.text(line, sidePad, sy);
           sy += 10.5;
         }
@@ -392,11 +424,13 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
           doc.setTextColor(bodyInk[0], bodyInk[1], bodyInk[2]);
           const instLines: string[] = doc.splitTextToSize(ed.institution, sideContentW);
           for (const line of instLines) {
+            ensureSideSpace(10.5);
             doc.text(line, sidePad, sy);
             sy += 10;
           }
         }
         if (ed.date) {
+          ensureSideSpace(10.5);
           doc.setFont("helvetica", "italic");
           doc.setFontSize(7.6);
           doc.setTextColor(mutedInk[0], mutedInk[1], mutedInk[2]);
@@ -409,7 +443,7 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
           doc.setTextColor(mutedInk[0], mutedInk[1], mutedInk[2]);
           const detLines: string[] = doc.splitTextToSize(ed.details, sideContentW);
           for (const line of detLines) {
-            if (sy > pageH - 26) break;
+            ensureSideSpace(10);
             doc.text(line, sidePad, sy);
             sy += 9.5;
           }
@@ -419,20 +453,22 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
       sy += 4;
     }
 
-    if (data.achievements.length > 0 && sy < pageH - 50) {
+    if (data.achievements.length > 0) {
       drawSideHeading("Certifications");
       for (const ach of data.achievements) {
-        if (sy > pageH - 28) break;
+        ensureSideSpace(22);
         doc.setFont("helvetica", "bold");
         doc.setFontSize(8.2);
         doc.setTextColor(darkInk[0], darkInk[1], darkInk[2]);
         const tLines: string[] = doc.splitTextToSize(ach.title, sideContentW);
         for (const line of tLines) {
+          ensureSideSpace(10.5);
           doc.text(line, sidePad, sy);
           sy += 10;
         }
         const sub = [ach.issuer, ach.date].filter(Boolean).join(" · ");
         if (sub) {
+          ensureSideSpace(10.5);
           doc.setFont("helvetica", "normal");
           doc.setFontSize(7.6);
           doc.setTextColor(mutedInk[0], mutedInk[1], mutedInk[2]);
@@ -444,11 +480,18 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
     }
 
     // --- RIGHT MAIN COLUMN ---
+    let mainPage = 1;
+    doc.setPage(1);
     let y = 42;
     const ensureMainSpace = (needed: number) => {
       if (y + needed > pageH - 36) {
-        doc.addPage();
-        drawSidebarBg();
+        mainPage += 1;
+        if (mainPage <= doc.getNumberOfPages()) {
+          doc.setPage(mainPage);
+        } else {
+          doc.addPage();
+          drawSidebarBg();
+        }
         y = 38;
       }
     };
@@ -827,14 +870,6 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
       const titleText = proj.name || "Project";
       doc.text(titleText, marginX, y);
 
-      if (proj.techStack) {
-        const tw = doc.getTextWidth(titleText);
-        doc.setFont("helvetica", "normal");
-        doc.setFontSize(8.5);
-        doc.setTextColor(mutedInk[0], mutedInk[1], mutedInk[2]);
-        doc.text(`  (${proj.techStack})`, marginX + tw, y);
-      }
-
       if (proj.link.trim()) {
         const linkLabel = "View Project";
         doc.setFont("helvetica", "normal");
@@ -843,7 +878,11 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
         const lw = doc.getTextWidth(linkLabel);
         doc.textWithLink(linkLabel, pageW - marginX - lw, y, { url: normalizeUrl(proj.link) });
       }
-      y += 13;
+      y += 12.5;
+
+      if (proj.techStack) {
+        writeWrapped(proj.techStack, marginX, contentW, 8.5, "italic", mutedInk, 1.32);
+      }
 
       if (proj.description) {
         writeWrapped(proj.description, marginX, contentW, 9.2, "normal", bodyInk, 1.38);

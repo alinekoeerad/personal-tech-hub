@@ -48,7 +48,13 @@ export function AppearanceTab({
     }
     setLogoFile(null);
     setHasLogo(true);
-    setLogoBust(Date.now());
+    const now = Date.now();
+    setLogoBust(now);
+    try {
+      localStorage.setItem("pth_logo_v", String(now));
+    } catch {
+      // ignore storage errors
+    }
     window.dispatchEvent(new Event("pth-logo-updated"));
     toast.success("Brand logo updated.");
   }
@@ -57,9 +63,15 @@ export function AppearanceTab({
     try {
       await apiFetch("/api/v1/admin/content/logo", { method: "DELETE" });
       setHasLogo(false);
-      setLogoBust(Date.now());
+      const now = Date.now();
+      setLogoBust(now);
+      try {
+        localStorage.setItem("pth_logo_v", String(now));
+      } catch {
+        // ignore storage errors
+      }
       window.dispatchEvent(new Event("pth-logo-updated"));
-      toast.info("Reverted to default brand logo.");
+      toast.info("Reverted to default blank brand logo.");
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Failed to reset brand logo");
     }
@@ -203,29 +215,34 @@ export function AppearanceTab({
                 { key: "surface", label: "Dark Card Surface" },
                 { key: "border", label: "Dark Border" },
               ] as const
-            ).map(({ key, label }) => (
-              <div
-                key={key}
-                className="space-y-2 rounded-xl border border-border bg-canvas/60 p-3.5"
-              >
-                <label className="block text-xs font-medium text-muted">{label}</label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={themeColors[key]}
-                    onChange={(e) => updateThemeField(key, e.target.value.toUpperCase())}
-                    className="h-9 w-11 cursor-pointer rounded-lg border border-border bg-transparent p-0"
-                  />
-                  <input
-                    type="text"
-                    value={themeColors[key]}
-                    onChange={(e) => updateThemeField(key, e.target.value)}
-                    maxLength={7}
-                    className="input-field py-1.5 font-mono text-xs uppercase"
-                  />
+            ).map(({ key, label }) => {
+              const safePickerHex = /^#[0-9a-fA-F]{6}$/.test(themeColors[key])
+                ? themeColors[key]
+                : DEFAULT_THEME_COLORS[key];
+              return (
+                <div
+                  key={key}
+                  className="space-y-2 rounded-xl border border-border bg-canvas/60 p-3.5"
+                >
+                  <label className="block text-xs font-medium text-muted">{label}</label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      value={safePickerHex}
+                      onChange={(e) => updateThemeField(key, e.target.value.toUpperCase())}
+                      className="h-9 w-11 cursor-pointer rounded-lg border border-border bg-transparent p-0"
+                    />
+                    <input
+                      type="text"
+                      value={themeColors[key]}
+                      onChange={(e) => updateThemeField(key, e.target.value)}
+                      maxLength={7}
+                      className="input-field py-1.5 font-mono text-xs uppercase"
+                    />
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 
@@ -313,13 +330,20 @@ export function AppearanceTab({
         </div>
 
         <div className="flex items-center gap-4">
-          <img
-            src={hasLogo ? `/api/v1/public/logo?t=${logoBust}` : "/logo.png"}
-            alt="Active brand logo"
-            className="h-14 w-14 rounded-xl border border-border bg-white object-contain p-1"
-          />
+          {hasLogo ? (
+            <img
+              src={`/api/v1/public/logo?t=${logoBust}`}
+              alt="Active brand logo"
+              className="h-14 w-14 rounded-xl border border-border bg-canvas object-contain p-1"
+            />
+          ) : (
+            <span
+              aria-hidden="true"
+              className="h-14 w-14 rounded-xl border border-dashed border-border bg-canvas"
+            />
+          )}
           <span className="font-mono text-xs text-muted">
-            {hasLogo ? "Custom logo active" : "Default built-in logo (white background)"}
+            {hasLogo ? "Custom logo active" : "No custom logo uploaded (blank default)"}
           </span>
         </div>
 

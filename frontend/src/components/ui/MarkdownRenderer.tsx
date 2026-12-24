@@ -33,10 +33,14 @@ function MermaidBlock({ chart }: { chart: string }) {
   const [copied, setCopied] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [colorMode, setColorMode] = useState<ColorMode>("dark");
+  const [renderTick, setRenderTick] = useState(0);
 
   useEffect(() => {
     setColorMode(getStoredColorMode());
-    const onModeChanged = () => setColorMode(getStoredColorMode());
+    const onModeChanged = () => {
+      setColorMode(getStoredColorMode());
+      setRenderTick((t) => t + 1);
+    };
     window.addEventListener("pth-color-mode-changed", onModeChanged);
     window.addEventListener("pth-theme-updated", onModeChanged);
     return () => {
@@ -88,7 +92,7 @@ function MermaidBlock({ chart }: { chart: string }) {
                 edgeLabelBackground: "#070709",
               },
         });
-        const rendered = await mermaid.render(`mmd-${id}-${colorMode}`, chart);
+        const rendered = await mermaid.render(`mmd-${id}-${renderTick}`, chart);
         if (active) {
           setFailed(false);
           setSvg(rendered.svg);
@@ -100,7 +104,7 @@ function MermaidBlock({ chart }: { chart: string }) {
     return () => {
       active = false;
     };
-  }, [chart, id, colorMode]);
+  }, [chart, id, colorMode, renderTick]);
 
   useEffect(() => {
     if (!expanded) return;

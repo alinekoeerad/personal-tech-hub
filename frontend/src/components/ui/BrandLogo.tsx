@@ -2,39 +2,52 @@
 
 import { useEffect, useState } from "react";
 
+const LOGO_VERSION_KEY = "pth_logo_v";
+
+export function getLogoUrl(bust = false): string {
+  if (typeof window === "undefined") return "/api/v1/public/logo";
+  try {
+    if (bust) {
+      const next = String(Date.now());
+      localStorage.setItem(LOGO_VERSION_KEY, next);
+      return `/api/v1/public/logo?v=${next}`;
+    }
+    const v = localStorage.getItem(LOGO_VERSION_KEY);
+    return v ? `/api/v1/public/logo?v=${v}` : "/api/v1/public/logo";
+  } catch {
+    return bust ? `/api/v1/public/logo?v=${Date.now()}` : "/api/v1/public/logo";
+  }
+}
+
 interface BrandLogoProps {
   className?: string;
 }
 
 export function BrandLogo({ className = "h-8 w-8" }: BrandLogoProps) {
   const [src, setSrc] = useState<string | null>(null);
-  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     let active = true;
-    const candidate =
-      version > 0 ? `/api/v1/public/logo?v=${version}` : "/api/v1/public/logo";
 
-    const probe = new window.Image();
-    probe.onload = () => {
-      if (active) setSrc(candidate);
+    const load = (bust = false) => {
+      const candidate = getLogoUrl(bust);
+      const probe = new window.Image();
+      probe.onload = () => {
+        if (active) setSrc(candidate);
+      };
+      probe.onerror = () => {
+        if (active) setSrc(null);
+      };
+      probe.src = candidate;
     };
-    probe.onerror = () => {
-      if (active) setSrc(null);
-    };
-    probe.src = candidate;
 
+    load(false);
+    const onLogoUpdated = () => load(true);
+    window.addEventListener("pth-logo-updated", onLogoUpdated);
     return () => {
       active = false;
+      window.removeEventListener("pth-logo-updated", onLogoUpdated);
     };
-  }, [version]);
-
-  useEffect(() => {
-    const onLogoUpdated = () => {
-      setVersion((v) => v + 1);
-    };
-    window.addEventListener("pth-logo-updated", onLogoUpdated);
-    return () => window.removeEventListener("pth-logo-updated", onLogoUpdated);
   }, []);
 
   if (!src) {

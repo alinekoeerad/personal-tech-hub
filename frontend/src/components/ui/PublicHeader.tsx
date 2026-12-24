@@ -7,6 +7,7 @@ import { FileDown, Menu, Search, X } from "lucide-react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { PublicCommandPalette } from "@/components/ui/PublicCommandPalette";
 import { ThemeModeToggle } from "@/components/ui/ThemeModeToggle";
+import { fetchPublicPortfolioCached } from "@/lib/public-portfolio";
 
 interface PublicHeaderProps {
   fullName?: string;
@@ -63,18 +64,17 @@ export function PublicHeader({
 
   useEffect(() => {
     if (managedExternally) return;
-    fetch("/api/v1/public/portfolio")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!data) return;
-        if (data.profile?.full_name) setFetchedName(data.profile.full_name);
-        setFetchedResume(Boolean(data.profile?.has_resume));
-        const socials = data.profile?.social_links || {};
-        setFetchedSocial(Object.values(socials).some((v) => typeof v === "string" && v.trim() !== ""));
-        if (data.projects) setProjects(data.projects);
-        if (data.garage_posts) setGaragePosts(data.garage_posts);
-      })
-      .catch(() => {});
+    fetchPublicPortfolioCached().then((data) => {
+      if (!data) return;
+      if (data.profile?.full_name) setFetchedName(data.profile.full_name);
+      setFetchedResume(Boolean(data.profile?.has_resume));
+      const socials = data.profile?.social_links || {};
+      setFetchedSocial(
+        Object.values(socials).some((v) => typeof v === "string" && v.trim() !== "")
+      );
+      if (data.projects) setProjects(data.projects);
+      if (data.garage_posts) setGaragePosts(data.garage_posts);
+    });
   }, [managedExternally]);
 
   useEffect(() => {

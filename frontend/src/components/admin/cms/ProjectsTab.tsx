@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   ExternalLink,
   FileUp,
@@ -57,22 +57,26 @@ export function ProjectsTab({
   >({});
 
   const currentProject = projects.find((p) => p.id === selectedProjectId);
+  const lastLoadedIdRef = useRef<string>("");
 
   useEffect(() => {
     if (!currentProject) return;
-    setProjDesc(currentProject.description || "");
-    setProjGithub(currentProject.github_url || "");
-    setProjLiveUrl(currentProject.live_url || "");
-    setProjLiveLabel(currentProject.live_url_label || "Live Demo");
-    setProjAllowReq(Boolean(currentProject.allow_access_request));
-    setProjReqLabel(currentProject.access_request_label || "Request Demo Access");
-    setProjStack((currentProject.tech_stack || []).join(", "));
-    setProjShow(Boolean(currentProject.show_in_portfolio));
-    setProjFeatured(currentProject.is_featured !== false);
-    setProjDirection(currentProject.text_direction === "rtl" ? "rtl" : "ltr");
-    setProjMarkdown(currentProject.content_markdown || "");
-    setProjSource(currentProject.content_source || "manual");
-    setProjSyncedAt(currentProject.github_synced_at);
+    if (lastLoadedIdRef.current !== currentProject.id) {
+      lastLoadedIdRef.current = currentProject.id;
+      setProjDesc(currentProject.description || "");
+      setProjGithub(currentProject.github_url || "");
+      setProjLiveUrl(currentProject.live_url || "");
+      setProjLiveLabel(currentProject.live_url_label || "Live Demo");
+      setProjAllowReq(Boolean(currentProject.allow_access_request));
+      setProjReqLabel(currentProject.access_request_label || "Request Demo Access");
+      setProjStack((currentProject.tech_stack || []).join(", "));
+      setProjShow(Boolean(currentProject.show_in_portfolio));
+      setProjFeatured(currentProject.is_featured !== false);
+      setProjDirection(currentProject.text_direction === "rtl" ? "rtl" : "ltr");
+      setProjMarkdown(currentProject.content_markdown || "");
+      setProjSource(currentProject.content_source || "manual");
+      setProjSyncedAt(currentProject.github_synced_at);
+    }
     const nextEdits: Record<string, { caption: string; sort_order: number }> = {};
     for (const m of currentProject.media || []) {
       nextEdits[m.id] = { caption: m.caption || "", sort_order: m.sort_order ?? 0 };

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Camera,
   ChevronDown,
@@ -23,6 +23,7 @@ import {
   prepareSquarePhotoDataUrl,
   ResumeData,
   ResumeTemplate,
+  stripMarkdown,
 } from "@/lib/resume-pdf";
 import { useToast } from "@/components/ui/ToastProvider";
 
@@ -39,8 +40,11 @@ export default function AdminResumeBuilderPage() {
   const [hasPublishedResume, setHasPublishedResume] = useState(false);
   const [hasPortfolioAvatar, setHasPortfolioAvatar] = useState(false);
   const [openSection, setOpenSection] = useState<string>("header");
+  const loadedOnceRef = useRef(false);
 
   const loadDraft = useCallback(async () => {
+    if (loadedOnceRef.current) return;
+    loadedOnceRef.current = true;
     setLoading(true);
     try {
       const [draftRes, pubRes] = await Promise.all([
@@ -140,7 +144,7 @@ export default function AdminResumeBuilderPage() {
           location: "",
           startDate: "",
           endDate: "",
-          bullets: e.description ? [e.description] : [],
+          bullets: e.description ? [stripMarkdown(e.description)] : [],
         }));
 
       const edu = (pub.entries || [])
@@ -150,7 +154,7 @@ export default function AdminResumeBuilderPage() {
           degree: e.title,
           institution: e.subtitle,
           date: "",
-          details: e.description || "",
+          details: stripMarkdown(e.description || ""),
         }));
 
       const skills = (pub.entries || [])
@@ -158,7 +162,7 @@ export default function AdminResumeBuilderPage() {
         .map((e) => ({
           id: e.id || uid(),
           category: e.title,
-          items: e.description || e.subtitle || "",
+          items: stripMarkdown(e.description || e.subtitle || ""),
         }));
 
       const achievements = (pub.entries || [])
@@ -175,7 +179,7 @@ export default function AdminResumeBuilderPage() {
         name: p.name,
         techStack: (p.tech_stack || []).join(", "),
         link: p.live_url || p.github_url || "",
-        description: p.description || "",
+        description: stripMarkdown(p.description || ""),
       }));
 
       setData((prev) => ({
@@ -191,7 +195,7 @@ export default function AdminResumeBuilderPage() {
           photoDataUrl: importedPhoto || prev.header.photoDataUrl,
           showPhoto: importedPhoto ? true : prev.header.showPhoto,
         },
-        summary: pub.profile?.bio_markdown || prev.summary,
+        summary: stripMarkdown(pub.profile?.bio_markdown || "") || prev.summary,
         experience: exp.length > 0 ? exp : prev.experience,
         education: edu.length > 0 ? edu : prev.education,
         skills: skills.length > 0 ? skills : prev.skills,
@@ -714,6 +718,20 @@ export default function AdminResumeBuilderPage() {
                         }
                         placeholder="End (e.g. Present)"
                         className="input-field"
+                      />
+                      <input
+                        type="text"
+                        value={exp.location}
+                        onChange={(e) =>
+                          setData((p) => ({
+                            ...p,
+                            experience: p.experience.map((it) =>
+                              it.id === exp.id ? { ...it, location: e.target.value } : it
+                            ),
+                          }))
+                        }
+                        placeholder="Location (optional, e.g. Remote)"
+                        className="input-field sm:col-span-2"
                       />
                     </div>
                     <textarea

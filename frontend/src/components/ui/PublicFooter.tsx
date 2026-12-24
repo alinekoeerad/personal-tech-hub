@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { FooterAiTexture } from "@/components/ui/FooterAiTexture";
+import { fetchPublicPortfolioCached } from "@/lib/public-portfolio";
 
 interface PublicFooterProps {
   fullName?: string;
@@ -87,16 +88,13 @@ export function PublicFooter({
 
   useEffect(() => {
     if (managedExternally) return;
-    fetch("/api/v1/public/portfolio")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!data?.profile) return;
-        if (data.profile.full_name) setFetchedName(data.profile.full_name);
-        if (data.profile.headline) setFetchedHeadline(data.profile.headline);
-        setFetchedResume(Boolean(data.profile.has_resume));
-        setFetchedSocial(data.profile.social_links || {});
-      })
-      .catch(() => {});
+    fetchPublicPortfolioCached().then((data) => {
+      if (!data?.profile) return;
+      if (data.profile.full_name) setFetchedName(data.profile.full_name);
+      if (data.profile.headline) setFetchedHeadline(data.profile.headline);
+      setFetchedResume(Boolean(data.profile.has_resume));
+      setFetchedSocial(data.profile.social_links || {});
+    });
   }, [managedExternally]);
 
   const displayName = fullName ?? fetchedName;

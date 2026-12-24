@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Copy, ExternalLink, Eye, Pin, Plus, Save, Search, Trash2, Wrench } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
 import { Dropzone } from "@/components/ui/Dropzone";
@@ -41,8 +41,12 @@ export function GarageTab({
   const [gMediaCaption, setGMediaCaption] = useState("");
 
   const currentGaragePost = garagePosts.find((p) => p.id === selectedGarageId);
+  const lastLoadedIdRef = useRef<string>("__init__");
 
   useEffect(() => {
+    if (lastLoadedIdRef.current === selectedGarageId) return;
+    lastLoadedIdRef.current = selectedGarageId;
+
     if (!currentGaragePost) {
       setGTitle("");
       setGSlug("");
@@ -66,7 +70,7 @@ export function GarageTab({
     setGPublished(Boolean(currentGaragePost.is_published));
     setGPinned(Boolean(currentGaragePost.is_pinned));
     setGMarkdown(currentGaragePost.content_markdown || "");
-  }, [currentGaragePost]);
+  }, [selectedGarageId, currentGaragePost]);
 
   const filteredPosts = useMemo(() => {
     const q = query.trim().toLowerCase();
