@@ -31,6 +31,20 @@ function uid() {
   return Math.random().toString(36).slice(2, 10);
 }
 
+function splitSubtitleAndDate(subtitle: string): { org: string; date: string } {
+  const parts = (subtitle || "")
+    .split("·")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (parts.length >= 2) {
+    const last = parts[parts.length - 1];
+    if (/\d{4}|present/i.test(last)) {
+      return { org: parts.slice(0, -1).join(" · "), date: last };
+    }
+  }
+  return { org: subtitle.trim(), date: "" };
+}
+
 export default function AdminResumeBuilderPage() {
   const toast = useToast();
   const [data, setData] = useState<ResumeData>(DEFAULT_RESUME_DATA);
@@ -137,25 +151,35 @@ export default function AdminResumeBuilderPage() {
 
       const exp = (pub.entries || [])
         .filter((e) => e.entry_type === "experience")
-        .map((e) => ({
-          id: e.id || uid(),
-          role: e.title,
-          company: e.subtitle,
-          location: "",
-          startDate: "",
-          endDate: "",
-          bullets: e.description ? [stripMarkdown(e.description)] : [],
-        }));
+        .map((e) => {
+          const { org, date } = splitSubtitleAndDate(e.subtitle);
+          const dateParts = date
+            .split(/\s*[–—-]\s*/)
+            .map((s) => s.trim())
+            .filter(Boolean);
+          return {
+            id: e.id || uid(),
+            role: e.title,
+            company: org,
+            location: "",
+            startDate: dateParts[0] || date,
+            endDate: dateParts[1] || "",
+            bullets: e.description ? [stripMarkdown(e.description)] : [],
+          };
+        });
 
       const edu = (pub.entries || [])
         .filter((e) => e.entry_type === "education")
-        .map((e) => ({
-          id: e.id || uid(),
-          degree: e.title,
-          institution: e.subtitle,
-          date: "",
-          details: stripMarkdown(e.description || ""),
-        }));
+        .map((e) => {
+          const { org, date } = splitSubtitleAndDate(e.subtitle);
+          return {
+            id: e.id || uid(),
+            degree: e.title,
+            institution: org,
+            date,
+            details: stripMarkdown(e.description || ""),
+          };
+        });
 
       const skills = (pub.entries || [])
         .filter((e) => e.entry_type === "skill")

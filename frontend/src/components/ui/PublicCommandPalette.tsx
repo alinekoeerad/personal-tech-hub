@@ -115,7 +115,7 @@ export function PublicCommandPalette({
       list.push({
         id: "act-resume",
         group: "Actions",
-        title: "Download Resume PDF",
+        title: "View CV",
         subtitle: "Open latest CV in new tab",
         href: "/api/v1/public/resume",
         external: true,

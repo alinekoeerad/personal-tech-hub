@@ -177,7 +177,7 @@ export function PublicFooter({
                     className="inline-flex items-center gap-1 text-accent transition hover:underline"
                   >
                     <FileDown className="h-3 w-3" />
-                    <span>Resume PDF</span>
+                    <span>CV</span>
                   </a>
                 </li>
               )}

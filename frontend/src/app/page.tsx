@@ -431,7 +431,7 @@ export default function PortfolioHomePage() {
                     className="btn-press inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.05] px-4 py-2.5 text-sm font-medium text-primary hover:bg-white/[0.1]"
                   >
                     <FileDown className="h-4 w-4 text-accent" />
-                    <span>Resume PDF</span>
+                    <span>View CV</span>
                   </a>
                 )}
 

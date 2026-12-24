@@ -1,3 +1,5 @@
+import type { jsPDF as JsPDFType } from "jspdf";
+
 export type ResumeTemplate = "executive" | "modern" | "classic";
 
 export interface ResumeExperienceItem {
@@ -237,8 +239,14 @@ function cleanDisplayUrl(url: string): string {
   return url.trim().replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
 }
 
-function buildContactItems(header: ResumeData["header"]): { label: string; value: string; url?: string }[] {
-  const items: { label: string; value: string; url?: string }[] = [];
+interface ContactItem {
+  label: string;
+  value: string;
+  url?: string;
+}
+
+function buildContactItems(header: ResumeData["header"]): ContactItem[] {
+  const items: ContactItem[] = [];
   if (header.location.trim()) items.push({ label: "Location", value: header.location.trim() });
   if (header.email.trim()) {
     items.push({ label: "Email", value: header.email.trim(), url: `mailto:${header.email.trim()}` });
@@ -268,6 +276,36 @@ function buildContactItems(header: ResumeData["header"]): { label: string; value
   return items;
 }
 
+/**
+ * Packs contact items into rows that fit `maxW` without ever leaving a trailing separator.
+ */
+function layoutContactLines(
+  doc: JsPDFType,
+  items: ContactItem[],
+  maxW: number,
+  sep: string
+): ContactItem[][] {
+  const rows: ContactItem[][] = [];
+  let current: ContactItem[] = [];
+  let currentW = 0;
+  const sepW = doc.getTextWidth(sep);
+
+  for (const item of items) {
+    const itemW = doc.getTextWidth(item.value);
+    const addedW = current.length === 0 ? itemW : sepW + itemW;
+    if (current.length > 0 && currentW + addedW > maxW) {
+      rows.push(current);
+      current = [item];
+      currentW = itemW;
+    } else {
+      current.push(item);
+      currentW += addedW;
+    }
+  }
+  if (current.length > 0) rows.push(current);
+  return rows;
+}
+
 export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "pt", format: "a4", orientation: "portrait" });
@@ -282,6 +320,7 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
   const ruleInk: [number, number, number] = [203, 213, 225];
 
   const hasPhoto = Boolean(data.header.showPhoto !== false && data.header.photoDataUrl);
+  const contactItems = buildContactItems(data.header);
 
   if (data.template === "executive") {
     const sidebarW = 186;
@@ -323,10 +362,13 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
       if (png) {
         const imgSize = 86;
         const imgX = (sidebarW - imgSize) / 2;
+        doc.addImage(png, "PNG", imgX, sy, imgSize, imgSize);
+        doc.setDrawColor(255, 255, 255);
+        doc.setLineWidth(1.5);
+        doc.circle(sidebarW / 2, sy + imgSize / 2, imgSize / 2 + 0.5, "S");
         doc.setDrawColor(ar, ag, ab);
         doc.setLineWidth(1.5);
-        doc.circle(sidebarW / 2, sy + imgSize / 2, imgSize / 2 + 2.5, "S");
-        doc.addImage(png, "PNG", imgX, sy, imgSize, imgSize);
+        doc.circle(sidebarW / 2, sy + imgSize / 2, imgSize / 2 + 2.2, "S");
         sy += imgSize + 20;
       }
     }
@@ -344,7 +386,6 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
       sy += 12;
     };
 
-    const contactItems = buildContactItems(data.header);
     if (contactItems.length > 0) {
       drawSideHeading("Contact");
       for (const item of contactItems) {
@@ -360,7 +401,7 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
         const valLines: string[] = doc.splitTextToSize(item.value, sideContentW);
         for (let i = 0; i < valLines.length; i++) {
           ensureSideSpace(11);
-          if (item.url && i === 0) {
+          if (item.url) {
             doc.setTextColor(ar, ag, ab);
             doc.textWithLink(valLines[i], sidePad, sy, { url: item.url });
           } else {
@@ -393,7 +434,7 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
           doc.setFont("helvetica", "normal");
           doc.setFontSize(8);
           doc.setTextColor(bodyInk[0], bodyInk[1], bodyInk[2]);
-          const itemLines: string[] = doc.splitTextToSize(sk.items, sideContentW);
+          const itemLines: string[] = doc.splitTextToSize(stripMarkdown(sk.items), sideContentW);
           for (const line of itemLines) {
             ensureSideSpace(11);
             doc.text(line, sidePad, sy);
@@ -437,11 +478,12 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
           doc.text(ed.date, sidePad, sy);
           sy += 10;
         }
-        if (ed.details) {
+        const cleanDetails = stripMarkdown(ed.details || "");
+        if (cleanDetails) {
           doc.setFont("helvetica", "normal");
           doc.setFontSize(7.6);
           doc.setTextColor(mutedInk[0], mutedInk[1], mutedInk[2]);
-          const detLines: string[] = doc.splitTextToSize(ed.details, sideContentW);
+          const detLines: string[] = doc.splitTextToSize(cleanDetails, sideContentW);
           for (const line of detLines) {
             ensureSideSpace(10);
             doc.text(line, sidePad, sy);
@@ -472,8 +514,12 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
           doc.setFont("helvetica", "normal");
           doc.setFontSize(7.6);
           doc.setTextColor(mutedInk[0], mutedInk[1], mutedInk[2]);
-          doc.text(sub, sidePad, sy);
-          sy += 10;
+          const subLines: string[] = doc.splitTextToSize(sub, sideContentW);
+          for (const line of subLines) {
+            ensureSideSpace(10);
+            doc.text(line, sidePad, sy);
+            sy += 10;
+          }
         }
         sy += 4;
       }
@@ -519,11 +565,12 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
       color: [number, number, number],
       lh = 1.42
     ) => {
-      if (!text.trim()) return;
+      const clean = text.trim();
+      if (!clean) return;
       doc.setFont("helvetica", style);
       doc.setFontSize(fontSize);
       doc.setTextColor(color[0], color[1], color[2]);
-      const lines: string[] = doc.splitTextToSize(text.trim(), w);
+      const lines: string[] = doc.splitTextToSize(clean, w);
       const step = fontSize * lh;
       for (const line of lines) {
         ensureMainSpace(step + 2);
@@ -541,21 +588,26 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
       y += 24;
     }
 
-    if (data.header.title) {
+    if (data.header.title.trim()) {
       doc.setFont("helvetica", "normal");
-      doc.setFontSize(11);
+      doc.setFontSize(10.5);
       doc.setTextColor(ar, ag, ab);
-      doc.text(data.header.title, mainX, y);
-      y += 10;
+      const titleLines: string[] = doc.splitTextToSize(data.header.title.trim(), mainW);
+      for (const tl of titleLines) {
+        doc.text(tl, mainX, y);
+        y += 13.5;
+      }
+      y += 2;
     }
 
     doc.setFillColor(ar, ag, ab);
     doc.rect(mainX, y, 36, 2.5, "F");
     y += 16;
 
-    if (data.summary.trim()) {
+    const cleanSummary = stripMarkdown(data.summary);
+    if (cleanSummary) {
       drawMainHeading("Profile");
-      writeMainWrapped(data.summary, mainX, mainW, 9.3, "normal", bodyInk, 1.45);
+      writeMainWrapped(cleanSummary, mainX, mainW, 9.3, "normal", bodyInk, 1.45);
       y += 6;
     }
 
@@ -563,32 +615,40 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
       drawMainHeading("Experience");
       for (const exp of data.experience) {
         ensureMainSpace(36);
+        const dateStr = [exp.startDate, exp.endDate].filter(Boolean).join(" – ");
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8.5);
+        const dateW = dateStr ? doc.getTextWidth(dateStr) + 12 : 0;
+
         doc.setFont("helvetica", "bold");
         doc.setFontSize(10.2);
         doc.setTextColor(darkInk[0], darkInk[1], darkInk[2]);
-        doc.text(exp.role || "Role", mainX, y);
+        const roleLines: string[] = doc.splitTextToSize(exp.role || "Role", mainW - dateW);
 
-        const dateStr = [exp.startDate, exp.endDate].filter(Boolean).join(" – ");
         if (dateStr) {
           doc.setFont("helvetica", "normal");
           doc.setFontSize(8.5);
           doc.setTextColor(mutedInk[0], mutedInk[1], mutedInk[2]);
-          const dw = doc.getTextWidth(dateStr);
-          doc.text(dateStr, mainRight - dw, y);
+          doc.text(dateStr, mainRight - doc.getTextWidth(dateStr), y);
         }
-        y += 12.5;
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(10.2);
+        doc.setTextColor(darkInk[0], darkInk[1], darkInk[2]);
+        for (const rl of roleLines) {
+          doc.text(rl, mainX, y);
+          y += 12.5;
+        }
 
         const sub = [exp.company, exp.location].filter(Boolean).join(" · ");
         if (sub) {
-          doc.setFont("helvetica", "bold");
-          doc.setFontSize(8.8);
-          doc.setTextColor(ar, ag, ab);
-          doc.text(sub, mainX, y);
-          y += 13;
+          writeMainWrapped(sub, mainX, mainW, 8.8, "bold", [ar, ag, ab], 1.35);
+          y += 1.5;
         }
 
-        for (const b of exp.bullets || []) {
-          if (!b.trim()) continue;
+        for (const rawBullet of exp.bullets || []) {
+          const b = stripMarkdown(rawBullet);
+          if (!b) continue;
           ensureMainSpace(14);
           doc.setFont("helvetica", "bold");
           doc.setFontSize(9);
@@ -605,31 +665,40 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
       drawMainHeading("Selected Projects");
       for (const proj of data.projects) {
         ensureMainSpace(30);
+        const hasLink = Boolean(proj.link.trim());
+        const linkLabel = "View Project";
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8.2);
+        const linkW = hasLink ? doc.getTextWidth(linkLabel) + 12 : 0;
+
         doc.setFont("helvetica", "bold");
         doc.setFontSize(9.8);
-        doc.setTextColor(darkInk[0], darkInk[1], darkInk[2]);
-        doc.text(proj.name || "Project", mainX, y);
+        const projLines: string[] = doc.splitTextToSize(proj.name || "Project", mainW - linkW);
 
-        if (proj.link.trim()) {
-          const linkLabel = "View Project";
+        if (hasLink) {
           doc.setFont("helvetica", "normal");
           doc.setFontSize(8.2);
           doc.setTextColor(ar, ag, ab);
-          const lw = doc.getTextWidth(linkLabel);
-          doc.textWithLink(linkLabel, mainRight - lw, y, { url: normalizeUrl(proj.link) });
+          doc.textWithLink(linkLabel, mainRight - doc.getTextWidth(linkLabel), y, {
+            url: normalizeUrl(proj.link),
+          });
         }
-        y += 12;
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(9.8);
+        doc.setTextColor(darkInk[0], darkInk[1], darkInk[2]);
+        for (const pl of projLines) {
+          doc.text(pl, mainX, y);
+          y += 12;
+        }
 
         if (proj.techStack) {
-          doc.setFont("helvetica", "italic");
-          doc.setFontSize(8.2);
-          doc.setTextColor(mutedInk[0], mutedInk[1], mutedInk[2]);
-          doc.text(proj.techStack, mainX, y);
-          y += 11.5;
+          writeMainWrapped(proj.techStack, mainX, mainW, 8.2, "italic", mutedInk, 1.32);
         }
 
-        if (proj.description) {
-          writeMainWrapped(proj.description, mainX, mainW, 9, "normal", bodyInk, 1.4);
+        const cleanDesc = stripMarkdown(proj.description || "");
+        if (cleanDesc) {
+          writeMainWrapped(cleanDesc, mainX, mainW, 9, "normal", bodyInk, 1.4);
         }
         y += 7;
       }
@@ -659,11 +728,12 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
     color: [number, number, number],
     lh = 1.42
   ) => {
-    if (!text.trim()) return;
+    const clean = text.trim();
+    if (!clean) return;
     doc.setFont("helvetica", style);
     doc.setFontSize(fontSize);
     doc.setTextColor(color[0], color[1], color[2]);
-    const lines: string[] = doc.splitTextToSize(text.trim(), maxW);
+    const lines: string[] = doc.splitTextToSize(clean, maxW);
     const step = fontSize * lh;
     for (const line of lines) {
       ensureSpace(step + 2);
@@ -672,127 +742,158 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
     }
   };
 
-  const contactItems = buildContactItems(data.header);
-
   if (data.template === "modern") {
-    const bannerH = 104;
+    const imgSize = 68;
+    const textStartX = hasPhoto && data.header.photoDataUrl ? marginX + imgSize + 18 : marginX;
+    const bannerTextW = pageW - marginX - textStartX;
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(20);
+    const nameLines: string[] = doc.splitTextToSize(
+      data.header.fullName || "Your Name",
+      bannerTextW
+    );
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10.5);
+    const titleLines: string[] = data.header.title.trim()
+      ? doc.splitTextToSize(data.header.title.trim(), bannerTextW)
+      : [];
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.3);
+    const sep = "   ·   ";
+    const contactRows = layoutContactLines(doc, contactItems, bannerTextW, sep);
+
+    const textBlockH =
+      nameLines.length * 22 +
+      (titleLines.length > 0 ? titleLines.length * 13.5 + 4 : 0) +
+      (contactRows.length > 0 ? contactRows.length * 11.5 + 4 : 0);
+
+    const bannerH = Math.max(104, 24 + textBlockH + 16);
+
     doc.setFillColor(15, 23, 42);
     doc.rect(0, 0, pageW, bannerH, "F");
     doc.setFillColor(ar, ag, ab);
     doc.rect(0, bannerH, pageW, 3, "F");
 
-    let textStartX = marginX;
     if (hasPhoto && data.header.photoDataUrl) {
       const png = await createClippedPhotoPng(data.header.photoDataUrl, "rounded");
       if (png) {
-        const imgSize = 68;
+        const photoY = Math.max(18, (bannerH - imgSize) / 2);
+        doc.addImage(png, "PNG", marginX, photoY, imgSize, imgSize);
         doc.setDrawColor(255, 255, 255);
         doc.setLineWidth(1.5);
-        doc.roundedRect(marginX, 18, imgSize, imgSize, 8, 8, "S");
-        doc.addImage(png, "PNG", marginX, 18, imgSize, imgSize);
-        textStartX = marginX + imgSize + 18;
+        doc.roundedRect(marginX, photoY, imgSize, imgSize, 8, 8, "S");
       }
     }
 
-    let hy = 38;
+    let hy = 34;
     doc.setFont("helvetica", "bold");
     doc.setFontSize(20);
     doc.setTextColor(250, 250, 250);
-    doc.text(data.header.fullName || "Your Name", textStartX, hy);
-    hy += 16;
+    for (const nl of nameLines) {
+      doc.text(nl, textStartX, hy);
+      hy += 22;
+    }
 
-    if (data.header.title) {
+    if (titleLines.length > 0) {
       doc.setFont("helvetica", "normal");
       doc.setFontSize(10.5);
       doc.setTextColor(203, 213, 225);
-      doc.text(data.header.title, textStartX, hy);
-      hy += 16;
+      for (const tl of titleLines) {
+        doc.text(tl, textStartX, hy);
+        hy += 13.5;
+      }
+      hy += 4;
     }
 
-    if (contactItems.length > 0) {
+    if (contactRows.length > 0) {
       doc.setFont("helvetica", "normal");
       doc.setFontSize(8.3);
-      let cx = textStartX;
-      for (let i = 0; i < contactItems.length; i++) {
-        const item = contactItems[i];
-        const sep = i < contactItems.length - 1 ? "   ·   " : "";
-        const itemW = doc.getTextWidth(item.value);
-        const sepW = doc.getTextWidth(sep);
-        if (cx + itemW > pageW - marginX) {
-          cx = textStartX;
-          hy += 11.5;
+      for (const row of contactRows) {
+        let cx = textStartX;
+        for (let i = 0; i < row.length; i++) {
+          const item = row[i];
+          if (item.url) {
+            doc.setTextColor(147, 197, 253);
+            doc.textWithLink(item.value, cx, hy, { url: item.url });
+          } else {
+            doc.setTextColor(203, 213, 225);
+            doc.text(item.value, cx, hy);
+          }
+          cx += doc.getTextWidth(item.value);
+          if (i < row.length - 1) {
+            doc.setTextColor(100, 116, 139);
+            doc.text(sep, cx, hy);
+            cx += doc.getTextWidth(sep);
+          }
         }
-        if (item.url) {
-          doc.setTextColor(147, 197, 253);
-          doc.textWithLink(item.value, cx, hy, { url: item.url });
-        } else {
-          doc.setTextColor(203, 213, 225);
-          doc.text(item.value, cx, hy);
-        }
-        cx += itemW;
-        if (sep) {
-          doc.setTextColor(100, 116, 139);
-          doc.text(sep, cx, hy);
-          cx += sepW;
-        }
+        hy += 11.5;
       }
     }
 
     y = bannerH + 26;
   } else {
     // Classic ATS
-    let textW = contentW;
+    const imgSize = 62;
+    const textW = hasPhoto && data.header.photoDataUrl ? contentW - imgSize - 16 : contentW;
+
     if (hasPhoto && data.header.photoDataUrl) {
       const png = await createClippedPhotoPng(data.header.photoDataUrl, "rounded");
       if (png) {
-        const imgSize = 62;
         doc.addImage(png, "PNG", pageW - marginX - imgSize, y - 6, imgSize, imgSize);
-        textW = contentW - imgSize - 16;
       }
     }
 
     doc.setFont("helvetica", "bold");
     doc.setFontSize(21);
     doc.setTextColor(darkInk[0], darkInk[1], darkInk[2]);
-    doc.text(data.header.fullName || "Your Name", marginX, y + 10);
-    y += 26;
+    const nameLines: string[] = doc.splitTextToSize(data.header.fullName || "Your Name", textW);
+    let hy = y + 10;
+    for (const nl of nameLines) {
+      doc.text(nl, marginX, hy);
+      hy += 22;
+    }
 
-    if (data.header.title) {
+    if (data.header.title.trim()) {
       doc.setFont("helvetica", "normal");
-      doc.setFontSize(11);
+      doc.setFontSize(10.8);
       doc.setTextColor(mutedInk[0], mutedInk[1], mutedInk[2]);
-      doc.text(data.header.title, marginX, y);
-      y += 15;
+      const titleLines: string[] = doc.splitTextToSize(data.header.title.trim(), textW);
+      for (const tl of titleLines) {
+        doc.text(tl, marginX, hy);
+        hy += 14;
+      }
+      hy += 2;
     }
 
     if (contactItems.length > 0) {
       doc.setFont("helvetica", "normal");
       doc.setFontSize(8.5);
-      let cx = marginX;
-      for (let i = 0; i < contactItems.length; i++) {
-        const item = contactItems[i];
-        const sep = i < contactItems.length - 1 ? "  |  " : "";
-        const itemW = doc.getTextWidth(item.value);
-        const sepW = doc.getTextWidth(sep);
-        if (cx + itemW > marginX + textW) {
-          cx = marginX;
-          y += 11.5;
+      const sep = "  |  ";
+      const contactRows = layoutContactLines(doc, contactItems, textW, sep);
+      for (const row of contactRows) {
+        let cx = marginX;
+        for (let i = 0; i < row.length; i++) {
+          const item = row[i];
+          doc.setTextColor(bodyInk[0], bodyInk[1], bodyInk[2]);
+          if (item.url) {
+            doc.textWithLink(item.value, cx, hy, { url: item.url });
+          } else {
+            doc.text(item.value, cx, hy);
+          }
+          cx += doc.getTextWidth(item.value);
+          if (i < row.length - 1) {
+            doc.text(sep, cx, hy);
+            cx += doc.getTextWidth(sep);
+          }
         }
-        doc.setTextColor(bodyInk[0], bodyInk[1], bodyInk[2]);
-        if (item.url) {
-          doc.textWithLink(item.value, cx, y, { url: item.url });
-        } else {
-          doc.text(item.value, cx, y);
-        }
-        cx += itemW;
-        if (sep) {
-          doc.text(sep, cx, y);
-          cx += sepW;
-        }
+        hy += 12;
       }
-      y += 18;
     }
-    y = Math.max(y, hasPhoto ? 108 : y);
+
+    y = Math.max(hy + 10, hasPhoto ? 112 : hy + 10);
   }
 
   const drawSectionHeading = (title: string) => {
@@ -813,9 +914,10 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
     y += 14;
   };
 
-  if (data.summary.trim()) {
+  const cleanSummary = stripMarkdown(data.summary);
+  if (cleanSummary) {
     drawSectionHeading("Summary");
-    writeWrapped(data.summary, marginX, contentW, 9.4, "normal", bodyInk, 1.44);
+    writeWrapped(cleanSummary, marginX, contentW, 9.4, "normal", bodyInk, 1.44);
     y += 6;
   }
 
@@ -823,31 +925,38 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
     drawSectionHeading("Experience");
     for (const exp of data.experience) {
       ensureSpace(34);
+      const dateStr = [exp.startDate, exp.endDate].filter(Boolean).join(" – ");
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8.8);
+      const dateW = dateStr ? doc.getTextWidth(dateStr) + 12 : 0;
+
+      const heading = [exp.role, exp.company].filter(Boolean).join(" — ") || "Role";
       doc.setFont("helvetica", "bold");
       doc.setFontSize(10.3);
-      doc.setTextColor(darkInk[0], darkInk[1], darkInk[2]);
-      doc.text([exp.role, exp.company].filter(Boolean).join(" — ") || "Role", marginX, y);
+      const headingLines: string[] = doc.splitTextToSize(heading, contentW - dateW);
 
-      const dateStr = [exp.startDate, exp.endDate].filter(Boolean).join(" – ");
       if (dateStr) {
         doc.setFont("helvetica", "normal");
         doc.setFontSize(8.8);
         doc.setTextColor(mutedInk[0], mutedInk[1], mutedInk[2]);
-        const dw = doc.getTextWidth(dateStr);
-        doc.text(dateStr, pageW - marginX - dw, y);
+        doc.text(dateStr, pageW - marginX - doc.getTextWidth(dateStr), y);
       }
-      y += 13;
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10.3);
+      doc.setTextColor(darkInk[0], darkInk[1], darkInk[2]);
+      for (const hl of headingLines) {
+        doc.text(hl, marginX, y);
+        y += 13;
+      }
 
       if (exp.location) {
-        doc.setFont("helvetica", "italic");
-        doc.setFontSize(8.5);
-        doc.setTextColor(mutedInk[0], mutedInk[1], mutedInk[2]);
-        doc.text(exp.location, marginX, y);
-        y += 12;
+        writeWrapped(exp.location, marginX, contentW, 8.5, "italic", mutedInk, 1.32);
       }
 
-      for (const b of exp.bullets || []) {
-        if (!b.trim()) continue;
+      for (const rawBullet of exp.bullets || []) {
+        const b = stripMarkdown(rawBullet);
+        if (!b) continue;
         ensureSpace(14);
         doc.setFont("helvetica", "bold");
         doc.setFontSize(9.2);
@@ -864,28 +973,40 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
     drawSectionHeading("Selected Projects");
     for (const proj of data.projects) {
       ensureSpace(28);
+      const hasLink = Boolean(proj.link.trim());
+      const linkLabel = "View Project";
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8.5);
+      const linkW = hasLink ? doc.getTextWidth(linkLabel) + 12 : 0;
+
       doc.setFont("helvetica", "bold");
       doc.setFontSize(10);
-      doc.setTextColor(darkInk[0], darkInk[1], darkInk[2]);
-      const titleText = proj.name || "Project";
-      doc.text(titleText, marginX, y);
+      const projLines: string[] = doc.splitTextToSize(proj.name || "Project", contentW - linkW);
 
-      if (proj.link.trim()) {
-        const linkLabel = "View Project";
+      if (hasLink) {
         doc.setFont("helvetica", "normal");
         doc.setFontSize(8.5);
         doc.setTextColor(ar, ag, ab);
-        const lw = doc.getTextWidth(linkLabel);
-        doc.textWithLink(linkLabel, pageW - marginX - lw, y, { url: normalizeUrl(proj.link) });
+        doc.textWithLink(linkLabel, pageW - marginX - doc.getTextWidth(linkLabel), y, {
+          url: normalizeUrl(proj.link),
+        });
       }
-      y += 12.5;
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10);
+      doc.setTextColor(darkInk[0], darkInk[1], darkInk[2]);
+      for (const pl of projLines) {
+        doc.text(pl, marginX, y);
+        y += 12.5;
+      }
 
       if (proj.techStack) {
         writeWrapped(proj.techStack, marginX, contentW, 8.5, "italic", mutedInk, 1.32);
       }
 
-      if (proj.description) {
-        writeWrapped(proj.description, marginX, contentW, 9.2, "normal", bodyInk, 1.38);
+      const cleanDesc = stripMarkdown(proj.description || "");
+      if (cleanDesc) {
+        writeWrapped(cleanDesc, marginX, contentW, 9.2, "normal", bodyInk, 1.38);
       }
       y += 6;
     }
@@ -893,17 +1014,45 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
 
   if (data.skills.length > 0) {
     drawSectionHeading("Technical Skills");
+    const catW = 148;
+    const valX = marginX + catW + 10;
+    const valW = contentW - catW - 10;
     for (const sk of data.skills) {
       if (!sk.category && !sk.items) continue;
-      ensureSpace(16);
-      const label = sk.category ? `${sk.category}: ` : "";
       doc.setFont("helvetica", "bold");
-      doc.setFontSize(9.2);
+      doc.setFontSize(9.1);
+      const catLines: string[] = sk.category
+        ? doc.splitTextToSize(sk.category, catW)
+        : [];
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9.1);
+      const itemLines: string[] = sk.items
+        ? doc.splitTextToSize(stripMarkdown(sk.items), valW)
+        : [];
+
+      const rowH = Math.max(catLines.length, itemLines.length, 1) * 12.5;
+      ensureSpace(rowH + 4);
+
+      const startY = y;
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9.1);
       doc.setTextColor(darkInk[0], darkInk[1], darkInk[2]);
-      const lw = doc.getTextWidth(label);
-      if (label) doc.text(label, marginX, y);
-      writeWrapped(sk.items || "", marginX + lw, contentW - lw, 9.2, "normal", bodyInk, 1.36);
-      y += 2;
+      let cy = startY;
+      for (const cl of catLines) {
+        doc.text(cl, marginX, cy);
+        cy += 12.5;
+      }
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9.1);
+      doc.setTextColor(bodyInk[0], bodyInk[1], bodyInk[2]);
+      let iy = startY;
+      for (const il of itemLines) {
+        doc.text(il, valX, iy);
+        iy += 12.5;
+      }
+
+      y = startY + rowH + 3;
     }
     y += 5;
   }
@@ -912,21 +1061,33 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
     drawSectionHeading("Education");
     for (const ed of data.education) {
       ensureSpace(26);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8.8);
+      const dateW = ed.date ? doc.getTextWidth(ed.date) + 12 : 0;
+
+      const heading = [ed.degree, ed.institution].filter(Boolean).join(" — ") || "Degree";
       doc.setFont("helvetica", "bold");
       doc.setFontSize(9.8);
-      doc.setTextColor(darkInk[0], darkInk[1], darkInk[2]);
-      doc.text([ed.degree, ed.institution].filter(Boolean).join(" — "), marginX, y);
+      const headLines: string[] = doc.splitTextToSize(heading, contentW - dateW);
 
       if (ed.date) {
         doc.setFont("helvetica", "normal");
         doc.setFontSize(8.8);
         doc.setTextColor(mutedInk[0], mutedInk[1], mutedInk[2]);
-        const dw = doc.getTextWidth(ed.date);
-        doc.text(ed.date, pageW - marginX - dw, y);
+        doc.text(ed.date, pageW - marginX - doc.getTextWidth(ed.date), y);
       }
-      y += 13;
-      if (ed.details) {
-        writeWrapped(ed.details, marginX, contentW, 9, "normal", mutedInk, 1.36);
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9.8);
+      doc.setTextColor(darkInk[0], darkInk[1], darkInk[2]);
+      for (const hl of headLines) {
+        doc.text(hl, marginX, y);
+        y += 13;
+      }
+
+      const cleanDetails = stripMarkdown(ed.details || "");
+      if (cleanDetails) {
+        writeWrapped(cleanDetails, marginX, contentW, 9, "normal", mutedInk, 1.36);
       }
       y += 5;
     }
@@ -936,19 +1097,29 @@ export async function generateResumePdfBlob(data: ResumeData): Promise<Blob> {
     drawSectionHeading("Achievements & Certifications");
     for (const ach of data.achievements) {
       ensureSpace(18);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8.8);
+      const dateW = ach.date ? doc.getTextWidth(ach.date) + 12 : 0;
+
+      const label = [ach.title, ach.issuer].filter(Boolean).join(" — ");
       doc.setFont("helvetica", "bold");
       doc.setFontSize(9.3);
-      doc.setTextColor(darkInk[0], darkInk[1], darkInk[2]);
-      const label = [ach.title, ach.issuer].filter(Boolean).join(" — ");
-      doc.text(`• ${label}`, marginX + 4, y);
+      const labelLines: string[] = doc.splitTextToSize(`• ${label}`, contentW - 4 - dateW);
+
       if (ach.date) {
         doc.setFont("helvetica", "normal");
         doc.setFontSize(8.8);
         doc.setTextColor(mutedInk[0], mutedInk[1], mutedInk[2]);
-        const dw = doc.getTextWidth(ach.date);
-        doc.text(ach.date, pageW - marginX - dw, y);
+        doc.text(ach.date, pageW - marginX - doc.getTextWidth(ach.date), y);
       }
-      y += 14;
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9.3);
+      doc.setTextColor(darkInk[0], darkInk[1], darkInk[2]);
+      for (const ll of labelLines) {
+        doc.text(ll, marginX + 4, y);
+        y += 13.5;
+      }
     }
   }
 
