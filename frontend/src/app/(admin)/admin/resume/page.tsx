@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ArrowDown,
+  ArrowUp,
   Camera,
   ChevronDown,
   ChevronUp,
@@ -11,6 +13,7 @@ import {
   Import,
   Plus,
   Save,
+  Sparkles,
   Trash2,
   UploadCloud,
   UserCircle2,
@@ -23,12 +26,22 @@ import {
   prepareSquarePhotoDataUrl,
   ResumeData,
   ResumeTemplate,
+  sortSkillsByHeadline,
   stripMarkdown,
 } from "@/lib/resume-pdf";
 import { useToast } from "@/components/ui/ToastProvider";
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
+}
+
+function moveItem<T>(arr: T[], index: number, dir: -1 | 1): T[] {
+  const next = index + dir;
+  if (next < 0 || next >= arr.length) return arr;
+  const copy = [...arr];
+  const [item] = copy.splice(index, 1);
+  copy.splice(next, 0, item);
+  return copy;
 }
 
 function splitSubtitleAndDate(subtitle: string): { org: string; date: string } {
@@ -181,13 +194,15 @@ export default function AdminResumeBuilderPage() {
           };
         });
 
-      const skills = (pub.entries || [])
+      const rawSkills = (pub.entries || [])
         .filter((e) => e.entry_type === "skill")
         .map((e) => ({
           id: e.id || uid(),
           category: e.title,
           items: stripMarkdown(e.description || e.subtitle || ""),
         }));
+      const targetTitle = pub.profile?.headline || data.header.title;
+      const skills = sortSkillsByHeadline(rawSkills, targetTitle);
 
       const achievements = (pub.entries || [])
         .filter((e) => e.entry_type === "achievement")
@@ -636,14 +651,34 @@ export default function AdminResumeBuilderPage() {
               )}
             </button>
             {openSection === "summary" && (
-              <div className="mt-4 border-t border-border pt-4">
+              <div className="mt-4 space-y-2 border-t border-border pt-4">
                 <textarea
                   rows={4}
                   value={data.summary}
                   onChange={(e) => setData((p) => ({ ...p, summary: e.target.value }))}
-                  placeholder="Concise 2-3 sentence summary of your engineering background..."
+                  placeholder="Concise 3-4 line summary of your engineering background..."
                   className="input-field"
                 />
+                <div className="flex items-center justify-between font-mono text-[11px]">
+                  <span className="text-muted">
+                    {data.summary.trim().length} chars (~{Math.max(1, Math.ceil(data.summary.trim().length / 95))} lines)
+                  </span>
+                  <span
+                    className={
+                      data.summary.trim().length === 0
+                        ? "text-muted"
+                        : data.summary.trim().length <= 420
+                          ? "text-healthy"
+                          : "text-warning"
+                    }
+                  >
+                    {data.summary.trim().length === 0
+                      ? "Ideal: 250–420 chars (3–4 lines)"
+                      : data.summary.trim().length <= 420
+                        ? "Concise & scannable (ideal)"
+                        : "Consider tightening to 3–4 lines for HR scan"}
+                  </span>
+                </div>
               </div>
             )}
           </div>
@@ -673,18 +708,48 @@ export default function AdminResumeBuilderPage() {
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-mono text-xs text-muted">Role #{idx + 1}</span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setData((p) => ({
-                            ...p,
-                            experience: p.experience.filter((item) => item.id !== exp.id),
-                          }))
-                        }
-                        className="text-muted hover:text-critical"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() =>
+                            setData((p) => ({
+                              ...p,
+                              experience: moveItem(p.experience, idx, -1),
+                            }))
+                          }
+                          className="rounded p-1 text-muted hover:text-primary disabled:opacity-30"
+                          aria-label="Move up"
+                        >
+                          <ArrowUp className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === data.experience.length - 1}
+                          onClick={() =>
+                            setData((p) => ({
+                              ...p,
+                              experience: moveItem(p.experience, idx, 1),
+                            }))
+                          }
+                          className="rounded p-1 text-muted hover:text-primary disabled:opacity-30"
+                          aria-label="Move down"
+                        >
+                          <ArrowDown className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setData((p) => ({
+                              ...p,
+                              experience: p.experience.filter((item) => item.id !== exp.id),
+                            }))
+                          }
+                          className="rounded p-1 text-muted hover:text-critical"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     </div>
                     <div className="grid gap-2.5 sm:grid-cols-2">
                       <input
@@ -821,8 +886,32 @@ export default function AdminResumeBuilderPage() {
             </button>
             {openSection === "skills" && (
               <div className="mt-4 space-y-3 border-t border-border pt-4">
-                {data.skills.map((sk) => (
+                {data.skills.map((sk, idx) => (
                   <div key={sk.id} className="flex items-start gap-2">
+                    <div className="flex flex-col pt-1">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() =>
+                          setData((p) => ({ ...p, skills: moveItem(p.skills, idx, -1) }))
+                        }
+                        className="text-muted hover:text-primary disabled:opacity-30"
+                        aria-label="Move skill up"
+                      >
+                        <ArrowUp className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === data.skills.length - 1}
+                        onClick={() =>
+                          setData((p) => ({ ...p, skills: moveItem(p.skills, idx, 1) }))
+                        }
+                        className="text-muted hover:text-primary disabled:opacity-30"
+                        aria-label="Move skill down"
+                      >
+                        <ArrowDown className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                     <input
                       type="text"
                       value={sk.category}
@@ -865,18 +954,35 @@ export default function AdminResumeBuilderPage() {
                     </button>
                   </div>
                 ))}
-                <button
-                  type="button"
-                  onClick={() =>
-                    setData((p) => ({
-                      ...p,
-                      skills: [...p.skills, { id: uid(), category: "", items: "" }],
-                    }))
-                  }
-                  className="btn-press inline-flex items-center gap-1.5 rounded-xl border border-accent/30 bg-accent/15 px-3 py-2 text-xs font-medium text-accent hover:bg-accent/25"
-                >
-                  <Plus className="h-3.5 w-3.5" /> Add Skill Group
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setData((p) => ({
+                        ...p,
+                        skills: [...p.skills, { id: uid(), category: "", items: "" }],
+                      }))
+                    }
+                    className="btn-press inline-flex items-center gap-1.5 rounded-xl border border-accent/30 bg-accent/15 px-3 py-2 text-xs font-medium text-accent hover:bg-accent/25"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add Skill Group
+                  </button>
+                  {data.skills.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setData((p) => ({
+                          ...p,
+                          skills: sortSkillsByHeadline(p.skills, p.header.title),
+                        }));
+                        toast.success("Skills ordered by relevance to your target title.");
+                      }}
+                      className="btn-press inline-flex items-center gap-1.5 rounded-xl border border-border bg-canvas px-3 py-2 text-xs font-medium text-primary hover:border-accent/40"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 text-accent" /> Auto-Order by Target Title
+                    </button>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -899,7 +1005,7 @@ export default function AdminResumeBuilderPage() {
             </button>
             {openSection === "projects" && (
               <div className="mt-4 space-y-3 border-t border-border pt-4">
-                {data.projects.map((proj) => (
+                {data.projects.map((proj, idx) => (
                   <div
                     key={proj.id}
                     className="space-y-2.5 rounded-xl border border-border bg-canvas/60 p-3.5"
@@ -919,6 +1025,28 @@ export default function AdminResumeBuilderPage() {
                         placeholder="Project Name"
                         className="input-field flex-1"
                       />
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() =>
+                          setData((p) => ({ ...p, projects: moveItem(p.projects, idx, -1) }))
+                        }
+                        className="p-1 text-muted hover:text-primary disabled:opacity-30"
+                        aria-label="Move project up"
+                      >
+                        <ArrowUp className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === data.projects.length - 1}
+                        onClick={() =>
+                          setData((p) => ({ ...p, projects: moveItem(p.projects, idx, 1) }))
+                        }
+                        className="p-1 text-muted hover:text-primary disabled:opacity-30"
+                        aria-label="Move project down"
+                      >
+                        <ArrowDown className="h-3.5 w-3.5" />
+                      </button>
                       <button
                         type="button"
                         onClick={() =>
@@ -1015,7 +1143,7 @@ export default function AdminResumeBuilderPage() {
             </button>
             {openSection === "education" && (
               <div className="mt-4 space-y-3 border-t border-border pt-4">
-                {data.education.map((ed) => (
+                {data.education.map((ed, idx) => (
                   <div
                     key={ed.id}
                     className="space-y-2 rounded-xl border border-border bg-canvas/60 p-3.5"
@@ -1035,6 +1163,28 @@ export default function AdminResumeBuilderPage() {
                         placeholder="Degree (e.g. B.Sc. Computer Engineering)"
                         className="input-field flex-1"
                       />
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() =>
+                          setData((p) => ({ ...p, education: moveItem(p.education, idx, -1) }))
+                        }
+                        className="p-1 text-muted hover:text-primary disabled:opacity-30"
+                        aria-label="Move education up"
+                      >
+                        <ArrowUp className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === data.education.length - 1}
+                        onClick={() =>
+                          setData((p) => ({ ...p, education: moveItem(p.education, idx, 1) }))
+                        }
+                        className="p-1 text-muted hover:text-primary disabled:opacity-30"
+                        aria-label="Move education down"
+                      >
+                        <ArrowDown className="h-3.5 w-3.5" />
+                      </button>
                       <button
                         type="button"
                         onClick={() =>
@@ -1131,8 +1281,36 @@ export default function AdminResumeBuilderPage() {
             </button>
             {openSection === "achievements" && (
               <div className="mt-4 space-y-3 border-t border-border pt-4">
-                {data.achievements.map((ach) => (
+                {data.achievements.map((ach, idx) => (
                   <div key={ach.id} className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() =>
+                        setData((p) => ({
+                          ...p,
+                          achievements: moveItem(p.achievements, idx, -1),
+                        }))
+                      }
+                      className="p-1 text-muted hover:text-primary disabled:opacity-30"
+                      aria-label="Move achievement up"
+                    >
+                      <ArrowUp className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === data.achievements.length - 1}
+                      onClick={() =>
+                        setData((p) => ({
+                          ...p,
+                          achievements: moveItem(p.achievements, idx, 1),
+                        }))
+                      }
+                      className="p-1 text-muted hover:text-primary disabled:opacity-30"
+                      aria-label="Move achievement down"
+                    >
+                      <ArrowDown className="h-3.5 w-3.5" />
+                    </button>
                     <input
                       type="text"
                       value={ach.title}

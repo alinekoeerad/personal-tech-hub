@@ -68,3 +68,26 @@ func TestSortEntries_UndatedAndSkillsFallbackToSortOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestSortEntries_SkillsSortByHeadlineRelevanceWhenSortOrderTied(t *testing.T) {
+	headline := "AI & Full-Stack Software Engineer | LLM Applications, RAG & Backend Development"
+	entries := []Entry{
+		{ID: "tools", EntryType: "skill", Title: "Tools, Mobile & Systems", Description: "Git, Docker, Linux", SortOrder: 0},
+		{ID: "db", EntryType: "skill", Title: "Databases", Description: "PostgreSQL, MySQL", SortOrder: 0},
+		{ID: "backend", EntryType: "skill", Title: "Backend & Full-Stack Development", Description: "Python, Django, REST APIs", SortOrder: 0},
+		{ID: "ai", EntryType: "skill", Title: "AI, LLMs & Computer Vision", Description: "LLM Applications, Multimodal RAG, Agentic AI", SortOrder: 0},
+	}
+
+	sortEntriesForProfile(entries, headline)
+
+	if entries[0].ID != "ai" || entries[1].ID != "backend" {
+		t.Fatalf("expected [ai, backend] first, got %q then %q", entries[0].ID, entries[1].ID)
+	}
+
+	// Explicit sort_order must still take strict precedence over relevance.
+	entries[0].SortOrder = 50 // ai pushed down explicitly
+	sortEntriesForProfile(entries, headline)
+	if entries[len(entries)-1].ID != "ai" {
+		t.Fatalf("expected explicit sort_order to take precedence, got last=%q", entries[len(entries)-1].ID)
+	}
+}

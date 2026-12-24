@@ -187,7 +187,7 @@ func (h *Handler) HandlePublicPortfolio(w http.ResponseWriter, r *http.Request) 
 			}
 		}
 	}
-	sortEntries(entries)
+	sortEntriesForProfile(entries, prof.Headline+" "+prof.HeroTitle)
 
 	projects := make([]PublicProject, 0)
 	projIndex := make(map[string]int)

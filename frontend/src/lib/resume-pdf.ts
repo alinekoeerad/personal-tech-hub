@@ -109,6 +109,62 @@ export function stripMarkdown(md: string): string {
     .trim();
 }
 
+const HEADLINE_STOPWORDS = new Set([
+  "and", "the", "for", "with", "of", "in", "software", "engineer",
+  "engineering", "developer", "development", "system", "systems",
+  "application", "applications", "building", "resilient",
+]);
+
+function normalizeKeywordToken(tok: string): string {
+  const t = tok.toLowerCase().trim();
+  if (t.length > 3 && t.endsWith("s") && !t.endsWith("ss")) {
+    return t.slice(0, -1);
+  }
+  return t;
+}
+
+function extractHeadlineTokens(headline: string): string[] {
+  const raw = headline.toLowerCase().match(/[a-z0-9#+]+/g) || [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const r of raw) {
+    const norm = normalizeKeywordToken(r);
+    if (norm.length < 2 || HEADLINE_STOPWORDS.has(norm) || seen.has(norm)) continue;
+    seen.add(norm);
+    out.push(norm);
+  }
+  return out;
+}
+
+export function sortSkillsByHeadline(
+  skills: ResumeSkillGroup[],
+  targetTitle: string
+): ResumeSkillGroup[] {
+  const tokens = extractHeadlineTokens(targetTitle);
+  if (tokens.length === 0) return skills;
+
+  const scoreGroup = (g: ResumeSkillGroup): number => {
+    const catSet = new Set(
+      (g.category.toLowerCase().match(/[a-z0-9#+]+/g) || []).map(normalizeKeywordToken)
+    );
+    const itemSet = new Set(
+      (g.items.toLowerCase().match(/[a-z0-9#+]+/g) || []).map(normalizeKeywordToken)
+    );
+    let score = 0;
+    tokens.forEach((tok, idx) => {
+      const weight = Math.max(1, 20 - idx);
+      if (catSet.has(tok)) score += weight * 3;
+      if (itemSet.has(tok)) score += weight;
+    });
+    return score;
+  };
+
+  return skills
+    .map((g, idx) => ({ g, idx, score: scoreGroup(g) }))
+    .sort((a, b) => (b.score !== a.score ? b.score - a.score : a.idx - b.idx))
+    .map((x) => x.g);
+}
+
 export function mergeResumeData(raw: Partial<ResumeData> | null | undefined): ResumeData {
   if (!raw || typeof raw !== "object") return DEFAULT_RESUME_DATA;
   const tpl: ResumeTemplate =
