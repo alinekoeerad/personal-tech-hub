@@ -6,7 +6,6 @@ import {
   ArrowUp,
   ArrowUpRight,
   Code2,
-  FileDown,
   Globe,
   Linkedin,
   Mail,
@@ -15,11 +14,13 @@ import {
 } from "lucide-react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { FooterAiTexture } from "@/components/ui/FooterAiTexture";
+import { ResumeDownloadButton } from "@/components/ui/ResumeDownloadButton";
 
 interface PublicFooterProps {
   fullName?: string;
   headline?: string;
   hasResume?: boolean;
+  hasResumeFa?: boolean;
   socialLinks?: Record<string, string>;
   onOpenPalette?: () => void;
 }
@@ -76,6 +77,7 @@ export function PublicFooter({
   fullName,
   headline,
   hasResume,
+  hasResumeFa,
   socialLinks,
   onOpenPalette,
 }: PublicFooterProps) {
@@ -83,6 +85,7 @@ export function PublicFooter({
   const [fetchedName, setFetchedName] = useState("Ali Nekoee Rad");
   const [fetchedHeadline, setFetchedHeadline] = useState("Software & AI Systems Engineer");
   const [fetchedResume, setFetchedResume] = useState(false);
+  const [fetchedResumeFa, setFetchedResumeFa] = useState(false);
   const [fetchedSocial, setFetchedSocial] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -94,6 +97,7 @@ export function PublicFooter({
         if (data.profile.full_name) setFetchedName(data.profile.full_name);
         if (data.profile.headline) setFetchedHeadline(data.profile.headline);
         setFetchedResume(Boolean(data.profile.has_resume));
+        setFetchedResumeFa(Boolean(data.profile.has_resume_fa));
         setFetchedSocial(data.profile.social_links || {});
       })
       .catch(() => {});
@@ -102,6 +106,7 @@ export function PublicFooter({
   const displayName = fullName ?? fetchedName;
   const displayHeadline = headline ?? fetchedHeadline;
   const showResume = hasResume ?? fetchedResume;
+  const showResumeFa = hasResumeFa ?? fetchedResumeFa;
   const socialItems = buildSocialItems(socialLinks ?? fetchedSocial);
 
   const scrollToTop = () => {
@@ -170,17 +175,13 @@ export function PublicFooter({
                   Experience
                 </Link>
               </li>
-              {showResume && (
+              {(showResume || showResumeFa) && (
                 <li>
-                  <a
-                    href="/api/v1/public/resume"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-accent transition hover:underline"
-                  >
-                    <FileDown className="h-3 w-3" />
-                    <span>Resume PDF</span>
-                  </a>
+                  <ResumeDownloadButton
+                    hasResumeEn={showResume}
+                    hasResumeFa={showResumeFa}
+                    variant="footer"
+                  />
                 </li>
               )}
               {onOpenPalette && (

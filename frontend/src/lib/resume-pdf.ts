@@ -1,4 +1,7 @@
 import { jsPDF } from "jspdf";
+import html2canvas from "html2canvas";
+
+export type ResumeLang = "en" | "fa";
 
 export interface ResumeExperienceItem {
   id: string;
@@ -110,6 +113,87 @@ export function mergeResumeData(raw: Partial<ResumeData> | null | undefined): Re
     projects: Array.isArray(raw.projects) ? raw.projects : [],
     achievements: Array.isArray(raw.achievements) ? raw.achievements : [],
   };
+}
+
+export interface BilingualResumeDraft {
+  en: ResumeData;
+  fa: ResumeData;
+}
+
+export const DEFAULT_BILINGUAL_DRAFT: BilingualResumeDraft = {
+  en: DEFAULT_RESUME_DATA,
+  fa: DEFAULT_RESUME_DATA,
+};
+
+export function mergeBilingualDraft(raw: unknown): BilingualResumeDraft {
+  if (!raw || typeof raw !== "object") return DEFAULT_BILINGUAL_DRAFT;
+  const obj = raw as Record<string, unknown>;
+  if ("en" in obj || "fa" in obj) {
+    return {
+      en: mergeResumeData(obj.en as Partial<ResumeData> | undefined),
+      fa: mergeResumeData(obj.fa as Partial<ResumeData> | undefined),
+    };
+  }
+  // Backward compatibility with legacy single-language ResumeData drafts
+  return {
+    en: mergeResumeData(obj as Partial<ResumeData>),
+    fa: DEFAULT_RESUME_DATA,
+  };
+}
+
+const BIDI_LATIN_RUN =
+  /([A-Za-z0-9][A-Za-z0-9._/+#:-]*(?:\s+[A-Za-z0-9][A-Za-z0-9._/+#:-]*)*)/g;
+
+export function splitBidiSegments(text: string): { text: string; isLtr: boolean }[] {
+  if (!text) return [];
+  const out: { text: string; isLtr: boolean }[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  BIDI_LATIN_RUN.lastIndex = 0;
+  while ((match = BIDI_LATIN_RUN.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      out.push({ text: text.slice(lastIndex, match.index), isLtr: false });
+    }
+    out.push({ text: match[0], isLtr: true });
+    lastIndex = match.index + match[0].length;
+  }
+  if (lastIndex < text.length) {
+    out.push({ text: text.slice(lastIndex), isLtr: false });
+  }
+  return out;
+}
+
+export async function generateHtmlElementPdfBlob(element: HTMLElement): Promise<Blob> {
+  if (typeof document !== "undefined" && document.fonts?.ready) {
+    await document.fonts.ready;
+  }
+
+  const canvas = await html2canvas(element, {
+    scale: 3,
+    useCORS: true,
+    backgroundColor: "#FFFFFF",
+    logging: false,
+  });
+
+  const doc = new jsPDF({ unit: "pt", format: "a4", orientation: "portrait" });
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const imgData = canvas.toDataURL("image/png");
+  const imgH = (canvas.height * pageW) / canvas.width;
+
+  let heightLeft = imgH;
+  let position = 0;
+  doc.addImage(imgData, "PNG", 0, position, pageW, imgH, undefined, "FAST");
+  heightLeft -= pageH;
+
+  while (heightLeft > 2) {
+    position = heightLeft - imgH;
+    doc.addPage();
+    doc.addImage(imgData, "PNG", 0, position, pageW, imgH, undefined, "FAST");
+    heightLeft -= pageH;
+  }
+
+  return doc.output("blob");
 }
 
 export function generateResumePdfBlob(data: ResumeData): Blob {

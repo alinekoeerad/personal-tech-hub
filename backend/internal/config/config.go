@@ -31,6 +31,8 @@ type Config struct {
 	TelegramRequestsChatID  string
 	TelegramRequestsThreadID int
 	GithubToken             string
+	GeminiAPIKey            string
+	GeminiModel             string
 
 	OffsiteBackupEnabled   bool
 	OffsiteBackupEndpoint  string
@@ -79,6 +81,8 @@ func Load() Config {
 		TelegramRequestsChatID:   getEnv("TELEGRAM_REQUESTS_CHAT_ID", ""),
 		TelegramRequestsThreadID: requestsThreadID,
 		GithubToken:              getEnv("GITHUB_TOKEN", ""),
+		GeminiAPIKey:             getEnv("GEMINI_API_KEY", ""),
+		GeminiModel:              getEnv("GEMINI_MODEL", "gemini-2.5-flash"),
 
 		OffsiteBackupEnabled:   getEnv("OFFSITE_BACKUP_ENABLED", "false") == "true",
 		OffsiteBackupEndpoint:  getEnv("OFFSITE_BACKUP_ENDPOINT", ""),
