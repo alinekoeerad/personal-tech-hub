@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono, Vazirmatn } from "next/font/google";
 import { Providers } from "@/components/Providers";
+import { buildSsrThemeCss, fetchServerPortfolio } from "@/lib/server-api";
 import "./globals.css";
 
 const inter = Inter({
@@ -17,6 +18,8 @@ const vazirmatn = Vazirmatn({
   subsets: ["arabic", "latin"],
   variable: "--font-vazirmatn",
 });
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Personal Tech Hub",
@@ -41,11 +44,15 @@ const colorModeInitScript = `
 })();
 `;
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const portfolio = await fetchServerPortfolio();
+  const ssrThemeCss = buildSsrThemeCss(portfolio?.profile?.theme_colors);
+  const initialHasLogo = Boolean(portfolio?.profile?.has_logo);
+
   return (
     <html
       lang="en"
@@ -53,10 +60,28 @@ export default function RootLayout({
       className={`dark ${inter.variable} ${jetbrainsMono.variable} ${vazirmatn.variable}`}
     >
       <head>
+        <link
+          id="pth-favicon"
+          rel="icon"
+          href={initialHasLogo ? "/api/v1/public/logo" : "/logo.png"}
+        />
+        <link
+          id="pth-apple-icon"
+          rel="apple-touch-icon"
+          href={initialHasLogo ? "/api/v1/public/logo" : "/logo.png"}
+        />
+        {ssrThemeCss && (
+          <style id="pth-ssr-theme" dangerouslySetInnerHTML={{ __html: ssrThemeCss }} />
+        )}
         <script dangerouslySetInnerHTML={{ __html: colorModeInitScript }} />
       </head>
       <body className="min-h-screen bg-canvas font-sans text-primary">
-        <Providers>{children}</Providers>
+        <Providers
+          initialThemeColors={portfolio?.profile?.theme_colors}
+          initialHasLogo={initialHasLogo}
+        >
+          {children}
+        </Providers>
       </body>
     </html>
   );

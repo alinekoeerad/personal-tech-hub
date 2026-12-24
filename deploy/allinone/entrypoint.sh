@@ -117,7 +117,7 @@ PIDS+=("$!")
 echo "[pth] Starting Next.js frontend on :3000..."
 (
   cd /app/frontend
-  PORT=3000 HOSTNAME=127.0.0.1 exec node server.js
+  INTERNAL_API_URL="http://127.0.0.1:8081" PORT=3000 HOSTNAME=127.0.0.1 exec node server.js
 ) &
 PIDS+=("$!")
 

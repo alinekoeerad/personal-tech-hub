@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { MotionConfig } from "motion/react";
 import { ToastProvider } from "@/components/ui/ToastProvider";
 import { getLogoUrl } from "@/components/ui/BrandLogo";
@@ -10,6 +10,12 @@ import {
   getStoredColorMode,
   readCachedThemeColors,
 } from "@/lib/theme";
+
+const BrandContext = createContext<{ hasLogo: boolean }>({ hasLogo: false });
+
+export function useBrandContext() {
+  return useContext(BrandContext);
+}
 
 function setDocumentFavicon(href: string) {
   if (typeof document === "undefined") return;
@@ -29,13 +35,31 @@ function setDocumentFavicon(href: string) {
   }
 }
 
-export function Providers({ children }: { children: React.ReactNode }) {
+interface ProvidersProps {
+  children: React.ReactNode;
+  initialThemeColors?: Record<string, string>;
+  initialHasLogo?: boolean;
+}
+
+export function Providers({
+  children,
+  initialThemeColors,
+  initialHasLogo = false,
+}: ProvidersProps) {
+  const [hasLogo, setHasLogo] = useState(initialHasLogo);
+
   useEffect(() => {
     const mode = getStoredColorMode();
-    applyColorMode(mode, false);
+    const hasInitialTheme =
+      initialThemeColors && Object.keys(initialThemeColors).length > 0;
 
-    const cached = readCachedThemeColors();
-    if (cached) applyThemeColors(cached, false, mode);
+    if (hasInitialTheme) {
+      applyThemeColors(initialThemeColors, true, mode);
+    } else {
+      const cached = readCachedThemeColors();
+      if (cached) applyThemeColors(cached, false, mode);
+    }
+    applyColorMode(mode, false);
 
     const loadTheme = () => {
       fetch("/api/v1/public/theme")
@@ -51,8 +75,14 @@ export function Providers({ children }: { children: React.ReactNode }) {
     const syncFavicon = (bust = false) => {
       const candidate = getLogoUrl(bust);
       const probe = new window.Image();
-      probe.onload = () => setDocumentFavicon(candidate);
-      probe.onerror = () => setDocumentFavicon("/logo.png");
+      probe.onload = () => {
+        setHasLogo(true);
+        setDocumentFavicon(candidate);
+      };
+      probe.onerror = () => {
+        setHasLogo(false);
+        setDocumentFavicon("/logo.png");
+      };
       probe.src = candidate;
     };
 
@@ -60,19 +90,24 @@ export function Providers({ children }: { children: React.ReactNode }) {
       syncFavicon(true);
     };
 
-    loadTheme();
+    if (!hasInitialTheme) {
+      loadTheme();
+    }
     syncFavicon(false);
+
     window.addEventListener("pth-theme-updated", loadTheme);
     window.addEventListener("pth-logo-updated", onLogoUpdated);
     return () => {
       window.removeEventListener("pth-theme-updated", loadTheme);
       window.removeEventListener("pth-logo-updated", onLogoUpdated);
     };
-  }, []);
+  }, [initialThemeColors]);
 
   return (
-    <MotionConfig reducedMotion="user">
-      <ToastProvider>{children}</ToastProvider>
-    </MotionConfig>
+    <BrandContext.Provider value={{ hasLogo }}>
+      <MotionConfig reducedMotion="user">
+        <ToastProvider>{children}</ToastProvider>
+      </MotionConfig>
+    </BrandContext.Provider>
   );
 }

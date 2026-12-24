@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useBrandContext } from "@/components/Providers";
 
 const LOGO_VERSION_KEY = "pth_logo_v";
 
@@ -24,7 +25,10 @@ interface BrandLogoProps {
 }
 
 export function BrandLogo({ className = "h-8 w-8" }: BrandLogoProps) {
-  const [src, setSrc] = useState<string | null>(null);
+  const { hasLogo } = useBrandContext();
+  const [src, setSrc] = useState<string | null>(
+    hasLogo ? "/api/v1/public/logo" : null
+  );
 
   useEffect(() => {
     let active = true;
