@@ -231,6 +231,17 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
     </div>
   );
 
+  if (!user) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-canvas text-xs text-muted">
+        <div className="flex items-center gap-2.5">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-accent" />
+          <span className="font-mono">Verifying session...</span>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-screen bg-canvas text-primary">
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 border-r border-border bg-surface md:block">
